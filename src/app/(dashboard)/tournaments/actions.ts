@@ -55,6 +55,7 @@ import {
   canCheckInRegistrations,
   canEditRegistrations,
   canEditTournamentSetup,
+  resolveCanRunTournamentDayOps,
   resolveIsTournamentOrganizer,
   tournamentPreparationLockedReason,
 } from "@/lib/tournaments/permissions";
@@ -826,7 +827,19 @@ export async function updateRegistrationStatus(
     .where(eq(tournaments.id, reg.tournamentId))
     .limit(1);
 
-  if (!tournament || !await resolveIsTournamentOrganizer(tournament, user)) {
+  if (!tournament) {
+    return { error: "Registration not found" };
+  }
+
+  const isCheckInTransition =
+    status === "checked_in" ||
+    (status === "confirmed" && reg.status === "checked_in");
+
+  if (isCheckInTransition) {
+    if (!(await resolveCanRunTournamentDayOps(tournament, user))) {
+      return { error: "Only hosts or staff can update check-in." };
+    }
+  } else if (!(await resolveIsTournamentOrganizer(tournament, user))) {
     return { error: "Only the organizer can update registrations" };
   }
 

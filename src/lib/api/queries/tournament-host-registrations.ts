@@ -39,6 +39,7 @@ import { paymentSettingsFromTournament } from "@/lib/tournaments/payment-setting
 import {
   canCheckInRegistrations,
   canEditRegistrations,
+  resolveIsTournamentOrganizer,
   teamMatchesTournamentGender,
 } from "@/lib/tournaments/permissions";
 import { removeRegistrationsAtomically } from "@/lib/tournaments/registration-roster-mutations";
@@ -64,8 +65,11 @@ import type {
   TournamentHostRegistrationsResultContract,
   TournamentHostWaitlistPromoteResultContract,
 } from "../contracts/tournament-host";
-import { badRequest, notFound } from "../errors";
-import { requireHostTournament } from "./tournament-host";
+import { badRequest, forbidden, notFound } from "../errors";
+import {
+  requireHostTournament,
+  requireTournamentDayOps,
+} from "./tournament-host";
 
 function waitlistDomainError(error: unknown): string | null {
   if (
@@ -232,7 +236,7 @@ async function registrationsResult(
   slug: string,
   user: AppUser
 ): Promise<TournamentHostRegistrationsResultContract> {
-  const tournament = await requireHostTournament(slug, user);
+  const tournament = await requireTournamentDayOps(slug, user);
   return {
     success: true,
     registrations: await buildRegistrationsContract(tournament, user),
@@ -249,9 +253,12 @@ export async function loadTournamentHostRegistrations(
 async function requireRegistrationForHost(
   slug: string,
   user: AppUser,
-  registrationId: string
+  registrationId: string,
+  options?: { dayOps?: boolean }
 ) {
-  const tournament = await requireHostTournament(slug, user);
+  const tournament = options?.dayOps
+    ? await requireTournamentDayOps(slug, user)
+    : await requireHostTournament(slug, user);
   const [reg] = await db
     .select()
     .from(registrations)
@@ -275,8 +282,18 @@ export async function updateTournamentHostRegistrationStatus(
   const { tournament, reg } = await requireRegistrationForHost(
     slug,
     user,
-    registrationId
+    registrationId,
+    { dayOps: true }
   );
+  const isCheckInTransition =
+    status === "checked_in" ||
+    (status === "confirmed" && reg.status === "checked_in");
+  if (
+    !isCheckInTransition &&
+    !(await resolveIsTournamentOrganizer(tournament, user))
+  ) {
+    throw forbidden("Only the tournament host can update registrations.");
+  }
 
   if (status === "checked_in") {
     if (!(await canCheckInRegistrations(tournament, user))) {

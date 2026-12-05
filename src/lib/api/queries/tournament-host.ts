@@ -40,6 +40,7 @@ import {
   canEditTournamentSetup,
   canScheduleMatches,
   hostChecklistSteps,
+  resolveCanRunTournamentDayOps,
   resolveIsTournamentOrganizer,
   tournamentPreparationLockedReason,
 } from "@/lib/tournaments/permissions";
@@ -88,6 +89,23 @@ export async function requireHostTournament(
   if (!row) throw notFound("Tournament not found.");
   if (!(await resolveIsTournamentOrganizer(row, user))) {
     throw forbidden("Only the tournament host can access host tools.");
+  }
+  return row;
+}
+
+/** Host tools that day-of staff may also use (check-in / score-adjacent). */
+export async function requireTournamentDayOps(
+  slug: string,
+  user: AppUser
+): Promise<TournamentRow> {
+  const [row] = await db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.slug, slug))
+    .limit(1);
+  if (!row) throw notFound("Tournament not found.");
+  if (!(await resolveCanRunTournamentDayOps(row, user))) {
+    throw forbidden("Only the tournament host or staff can access this.");
   }
   return row;
 }

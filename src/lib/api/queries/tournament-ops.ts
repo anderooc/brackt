@@ -57,7 +57,7 @@ import {
   canRegisterTeams,
   resolveHostSchoolOfficer,
   resolveIsTournamentOrganizer,
-  resolveIsTournamentStaff,
+  resolveTournamentStaffRole,
   tournamentPreparationLockedReason,
 } from "@/lib/tournaments/permissions";
 import { loadApplicantWaitlistState } from "@/lib/tournaments/applicant-waitlist";
@@ -272,7 +272,7 @@ export async function loadTournamentParticipation(
   const owner = tournament.organizerId === user.id || isAdmin(user);
   const [
     membership,
-    isStaff,
+    staffRole,
     isHostOfficer,
     viewerEntries,
     viewerWaitlisted,
@@ -280,7 +280,7 @@ export async function loadTournamentParticipation(
     waitingIds,
   ] = await Promise.all([
     loadViewerTeamMembership(user.id),
-    owner ? false : resolveIsTournamentStaff(tournament.id, user.id),
+    owner ? Promise.resolve(null) : resolveTournamentStaffRole(tournament.id, user.id),
     owner ? false : resolveHostSchoolOfficer(tournament.hostSchoolId, user.id),
     db
       .select({
@@ -328,7 +328,8 @@ export async function loadTournamentParticipation(
     waitingTeamIdsForTournament(tournament.id),
   ]);
 
-  const isOrganizer = owner || isStaff || isHostOfficer;
+  // Day-of `staff` is not a full organizer; co-hosts are.
+  const isOrganizer = owner || staffRole === "co_host" || isHostOfficer;
   const entered = viewerEntries.filter((row) => ENTERED_STATUSES.has(row.status));
   const hasEntry = entered.length > 0;
   const hasConfirmedEntry = entered.some((row) => CHAT_STATUSES.has(row.status));

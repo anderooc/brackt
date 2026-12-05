@@ -95,11 +95,14 @@ export function isTournamentOrganizer(
   );
 }
 
-/** True when the user is listed as co-host or staff on the tournament. */
-export const resolveIsTournamentStaff = cache(
-  async (tournamentId: string, userId: string): Promise<boolean> => {
+/** Staff roster role for this tournament, if any. */
+export const resolveTournamentStaffRole = cache(
+  async (
+    tournamentId: string,
+    userId: string
+  ): Promise<"co_host" | "staff" | null> => {
     const [row] = await db
-      .select({ id: tournamentStaff.id })
+      .select({ role: tournamentStaff.role })
       .from(tournamentStaff)
       .where(
         and(
@@ -108,18 +111,41 @@ export const resolveIsTournamentStaff = cache(
         )
       )
       .limit(1);
-    return row != null;
+    if (!row) return null;
+    return row.role === "staff" ? "staff" : "co_host";
   }
 );
 
-/** Creator, admin, host-school officer, or tournament co-host/staff. */
+/** True when the user is listed as co-host or staff on the tournament. */
+export async function resolveIsTournamentStaff(
+  tournamentId: string,
+  userId: string
+): Promise<boolean> {
+  return (await resolveTournamentStaffRole(tournamentId, userId)) != null;
+}
+
+/**
+ * Co-hosts share full organizer powers. Day-of `staff` does not — use
+ * `resolveCanRunTournamentDayOps` for scoring / check-in.
+ */
 export async function resolveIsTournamentOrganizer(
   tournament: Pick<TournamentForPermissions, "id" | "organizerId" | "hostSchoolId">,
   user: UserForPermissions
 ): Promise<boolean> {
   if (tournament.organizerId === user.id || isAdmin(user)) return true;
-  if (await resolveIsTournamentStaff(tournament.id, user.id)) return true;
+  if ((await resolveTournamentStaffRole(tournament.id, user.id)) === "co_host") {
+    return true;
+  }
   return resolveHostSchoolOfficer(tournament.hostSchoolId, user.id);
+}
+
+/** Organizer-level hosts plus day-of staff (score / check-in only). */
+export async function resolveCanRunTournamentDayOps(
+  tournament: Pick<TournamentForPermissions, "id" | "organizerId" | "hostSchoolId">,
+  user: UserForPermissions
+): Promise<boolean> {
+  if (await resolveIsTournamentOrganizer(tournament, user)) return true;
+  return (await resolveTournamentStaffRole(tournament.id, user.id)) === "staff";
 }
 
 /** Owner (`organizerId`) or platform admin may manage the staff roster. */
@@ -273,7 +299,7 @@ export async function canScoreMatches(
   tournament: TournamentForPermissions,
   user: UserForPermissions
 ): Promise<boolean> {
-  if (!(await resolveIsTournamentOrganizer(tournament, user))) return false;
+  if (!(await resolveCanRunTournamentDayOps(tournament, user))) return false;
   if (isTournamentArchived(tournament.date)) return false;
   return (
     tournament.status === "in_progress" || tournament.status === "completed"
@@ -295,7 +321,7 @@ export async function canRefereeMatch(
   userTeamIds: Iterable<string>
 ): Promise<boolean> {
   if (isTournamentArchived(tournament.date)) return false;
-  if (await resolveIsTournamentOrganizer(tournament, user)) return true;
+  if (await resolveCanRunTournamentDayOps(tournament, user)) return true;
   if (tournament.status !== "in_progress") return false;
   if (!match.refTeamId) return false;
   const ids =
@@ -307,7 +333,7 @@ export async function canCheckInRegistrations(
   tournament: TournamentForPermissions,
   user: UserForPermissions
 ): Promise<boolean> {
-  if (!(await resolveIsTournamentOrganizer(tournament, user))) return false;
+  if (!(await resolveCanRunTournamentDayOps(tournament, user))) return false;
   if (isTournamentArchived(tournament.date)) return false;
   return tournament.status === "in_progress";
 }

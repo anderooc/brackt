@@ -45,8 +45,8 @@ export type TournamentStaffMember = {
 };
 
 const ROLE_LABELS: Record<TournamentStaffRole, string> = {
-  co_host: "Co-host",
-  staff: "Staff",
+  co_host: "Co-host (full access)",
+  staff: "Staff (score & check-in)",
 };
 
 export function TournamentStaffPanel({
@@ -199,8 +199,8 @@ export function TournamentStaffPanel({
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="co_host">Co-host</SelectItem>
-                <SelectItem value="staff">Staff</SelectItem>
+                <SelectItem value="co_host">Co-host (full access)</SelectItem>
+                <SelectItem value="staff">Staff (score & check-in)</SelectItem>
               </SelectContent>
             </Select>
           </div>

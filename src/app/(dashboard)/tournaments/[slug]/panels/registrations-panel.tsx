@@ -32,6 +32,7 @@ import {
   canCheckInRegistrations,
   canEditRegistrations,
   canRegisterTeams,
+  resolveCanRunTournamentDayOps,
   resolveIsTournamentOrganizer,
   teamMatchesTournamentGender,
   type UserForPermissions,
@@ -301,11 +302,15 @@ export async function TournamentRegistrationsPanel({
   user: UserForPermissions;
   listKind: ListKind;
 }) {
-  const isOrganizer = await resolveIsTournamentOrganizer(tournament, user);
+  const [isOrganizer, canRunDayOps] = await Promise.all([
+    resolveIsTournamentOrganizer(tournament, user),
+    resolveCanRunTournamentDayOps(tournament, user),
+  ]);
+  const hostView = isOrganizer || (canRunDayOps && listKind === "teams");
   const [canManage, canCheckIn, allRows, memberRows, divisionOptions, waiting] =
     await Promise.all([
       isOrganizer && canEditRegistrations(tournament, user),
-      isOrganizer && canCheckInRegistrations(tournament, user),
+      canRunDayOps && canCheckInRegistrations(tournament, user),
       loadTournamentRegistrations(tournament.id),
       loadMemberRows(user.id),
       loadDivisionOptions(tournament.id),
@@ -318,7 +323,7 @@ export async function TournamentRegistrationsPanel({
   const rows = visibleRegistrationRows(
     allRows,
     listKind,
-    isOrganizer,
+    hostView,
     myTeamIds
   );
   const [waiverSummary, paymentSummary] = await loadCompliance(

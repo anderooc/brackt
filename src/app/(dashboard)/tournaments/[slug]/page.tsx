@@ -40,6 +40,7 @@ import {
   canManageTournamentStaff,
   canRegisterTeams,
   hostChecklistSteps,
+  resolveCanRunTournamentDayOps,
   resolveIsTournamentOrganizer,
   tournamentPreparationLockedReason,
 } from "@/lib/tournaments/permissions";
@@ -141,12 +142,14 @@ export default async function TournamentDetailPage({
   const canManageStaff = canManageTournamentStaff(tournament, user);
   const showRegisterLink = canRegisterTeams(tournament);
   const isOrganizerPromise = resolveIsTournamentOrganizer(tournament, user);
+  const canRunDayOpsPromise = resolveCanRunTournamentDayOps(tournament, user);
 
   // Shell queries only — tab panels load their own heavy data. Everything here
   // only needs the tournament row, so it runs in one parallel wave; the
   // organizer check is request-cached, so the access helpers share it.
   const [
     isOrganizer,
+    canRunDayOps,
     canEditSetup,
     organizerRows,
     tournamentDivisions,
@@ -162,6 +165,7 @@ export default async function TournamentDetailPage({
     hasMyMatches,
   ] = await Promise.all([
     isOrganizerPromise,
+    canRunDayOpsPromise,
     canEditTournamentSetup(tournament, user),
     db
       .select({ fullName: users.fullName })
@@ -247,7 +251,8 @@ export default async function TournamentDetailPage({
     (d) => d.poolsReleasedAt != null
   );
 
-  const showTeamsTab = isOrganizer;
+  // Day-of staff can open Confirmed for check-in; full host tabs stay organizer-only.
+  const showTeamsTab = isOrganizer || canRunDayOps;
   const showPendingTab = isOrganizer || myPendingCount > 0;
   const showPoolPlayTab = isOrganizer
     ? playSignals.hasPoolMatches || hasPoolPlayFormat
