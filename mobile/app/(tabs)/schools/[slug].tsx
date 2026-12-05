@@ -52,6 +52,7 @@ import {
   SCHOOL_VERIFICATION_LABELS,
   VOLLEYBALL_POSITION_LABELS,
 } from "~/lib/format";
+import { RosterBulkImport } from "~/roster/roster-bulk-import";
 import { VolleyballPositionSelect } from "~/roster/volleyball-position-select";
 import { useThemeColors } from "~/theme/colors";
 import { ErrorScreen, LoadingScreen } from "~/tournament/screen-state";
@@ -545,6 +546,14 @@ export default function SchoolDetailScreen() {
                 animateNextLayout();
                 setShowAddForm(true);
               }}
+            />
+          ) : null}
+
+          {data.viewer.canManageRoster ? (
+            <RosterBulkImport
+              kind="school"
+              slug={slug!}
+              onImported={() => void reload()}
             />
           ) : null}
 

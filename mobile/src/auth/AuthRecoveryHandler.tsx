@@ -27,12 +27,35 @@ import {
 } from "~/auth/recovery-link";
 import { supabase } from "~/auth/supabase";
 
+function inviteTokenFromUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const pathMatch = parsed.pathname.match(/\/invite\/([^/]+)/);
+    if (pathMatch?.[1]) return decodeURIComponent(pathMatch[1]);
+    // Custom scheme: brackt://invite/TOKEN
+    if (parsed.hostname === "invite" && parsed.pathname.length > 1) {
+      return decodeURIComponent(parsed.pathname.slice(1));
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function AuthRecoveryHandler({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
     async function handleUrl(url: string | null) {
-      if (!url || !isPasswordRecoveryUrl(url)) return;
+      if (!url) return;
+
+      const inviteToken = inviteTokenFromUrl(url);
+      if (inviteToken) {
+        router.push(`/invite/${inviteToken}`);
+        return;
+      }
+
+      if (!isPasswordRecoveryUrl(url)) return;
 
       const linkError = parseAuthRecoveryError(url);
       const tokens = linkError ? null : parseAuthRecoveryUrl(url);

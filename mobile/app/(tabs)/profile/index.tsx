@@ -226,14 +226,44 @@ export default function ProfileScreen() {
         <ListGroup>
           <ListRow
             title="Notifications"
+            subtitle="Inbox"
             icon="notifications-outline"
             onPress={() => router.push("/notifications")}
           />
+          <ListRow
+            title="Notification preferences"
+            subtitle="Push and email by type"
+            icon="options-outline"
+            onPress={() => router.push("/profile/notification-preferences")}
+          />
+          <ListRow
+            title="Host schedule"
+            subtitle="Courts across tournaments you organize"
+            icon="calendar-outline"
+            onPress={() => router.push("/schedule")}
+          />
+          {viewer?.role === "admin" ? (
+            <ListRow
+              title="Admin"
+              subtitle="Flags and user roles"
+              icon="shield-outline"
+              onPress={() => router.push("/admin")}
+            />
+          ) : null}
         </ListGroup>
       </Section>
 
       <Section title="About">
         <ListGroup>
+          <ListRow
+            title="About brackt"
+            icon="information-circle-outline"
+            iconTone="muted"
+            accessibilityHint="Opens in your browser"
+            trailing={<Icon name="open-outline" size={18} tone="muted" />}
+            chevron={false}
+            onPress={() => void openExternalUrl(`${WEB_BASE_URL}/about`)}
+          />
           <ListRow
             title="Help and support"
             icon="help-buoy-outline"

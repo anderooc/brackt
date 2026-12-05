@@ -149,9 +149,11 @@ export default function ScoreboardScreen() {
   }, [pages]);
 
   function share() {
-    const url = `${WEB_BASE_URL}/explore/tournaments/${slug}/scores`;
+    const url = `${WEB_BASE_URL}/explore/tournaments/${slug}/scores?kiosk=1`;
     void Share.share({
-      message: name ? `Live scores for ${name}: ${url}` : url,
+      message: name
+        ? `TV / kiosk scoreboard for ${name}: ${url}`
+        : url,
       url,
     });
   }

@@ -47,6 +47,7 @@ import {
   TEAM_ROLE_LABELS,
   VOLLEYBALL_POSITION_LABELS,
 } from "~/lib/format";
+import { RosterBulkImport } from "~/roster/roster-bulk-import";
 import { VolleyballPositionSelect } from "~/roster/volleyball-position-select";
 import { useThemeColors } from "~/theme/colors";
 import { LoadingScreen, ErrorScreen } from "~/tournament/screen-state";
@@ -458,6 +459,14 @@ export default function TeamDetailScreen() {
             </View>
           )}
         </Section>
+      ) : null}
+
+      {team.viewer.canManage ? (
+        <RosterBulkImport
+          kind="team"
+          slug={teamSlug}
+          onImported={() => void reload()}
+        />
       ) : null}
 
       {team.viewer.canManage && !showDelete ? (

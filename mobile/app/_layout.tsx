@@ -82,6 +82,26 @@ function RootStack() {
         options={{ title: "Notifications", headerBackTitle: "Back" }}
       />
       <Stack.Screen
+        name="invite/[token]"
+        options={{ title: "Accept invite", headerBackTitle: "Back" }}
+      />
+      <Stack.Screen
+        name="schedule"
+        options={{ title: "Host schedule", headerBackTitle: "Back" }}
+      />
+      <Stack.Screen
+        name="admin/index"
+        options={{ title: "Admin", headerBackTitle: "Back" }}
+      />
+      <Stack.Screen
+        name="admin/flags"
+        options={{ title: "Content flags", headerBackTitle: "Admin" }}
+      />
+      <Stack.Screen
+        name="admin/users"
+        options={{ title: "Users", headerBackTitle: "Admin" }}
+      />
+      <Stack.Screen
         name="tournament/[slug]/index"
         options={{
           headerBackTitle: "Tournaments",

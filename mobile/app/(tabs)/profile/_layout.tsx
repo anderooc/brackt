@@ -48,6 +48,13 @@ export default function ProfileStackLayout() {
         options={{ title: "Blocked users", headerBackTitle: "Profile" }}
       />
       <Stack.Screen
+        name="notification-preferences"
+        options={{
+          title: "Notification preferences",
+          headerBackTitle: "Profile",
+        }}
+      />
+      <Stack.Screen
         name="delete-account"
         options={{ title: "Delete account", headerBackTitle: "Profile" }}
       />
