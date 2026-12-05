@@ -41,9 +41,29 @@ import type {
   NotificationsReadResultContract,
 } from "@/lib/api/contracts/notifications";
 import type {
+  NotificationPreferencesContract,
+  NotificationPreferencesUpdateResultContract,
+} from "@/lib/api/contracts/notification-preferences";
+import type {
+  MemberInviteAcceptResultContract,
+  MemberInviteContract,
+} from "@/lib/api/contracts/invites";
+import type {
+  RosterBulkImportResultContract,
+  RosterBulkImportRowContract,
+} from "@/lib/api/contracts/roster-bulk-import";
+import type { GlobalScheduleContract } from "@/lib/api/contracts/global-schedule";
+import type {
+  AdminFlagMutationResultContract,
+  AdminFlagsListContract,
+  AdminUserRoleUpdateResultContract,
+  AdminUsersListContract,
+} from "@/lib/api/contracts/admin";
+import type {
   PushTokenRegisterResultContract,
   PushTokenUnregisterResultContract,
 } from "@/lib/api/contracts/push-token";
+import type { UserRole } from "@/types";
 import type {
   TeamDetailContract,
   TeamListContract,
@@ -158,17 +178,6 @@ export function createTournament(body: {
   });
 }
 
-export function signInAccount(body: {
-  email: string;
-  password: string;
-}): Promise<AuthSessionContract> {
-  return apiRequest<AuthSessionContract>("/api/v1/auth/login", {
-    method: "POST",
-    body,
-    authenticated: false,
-  });
-}
-
 export function fetchViewer(signal?: AbortSignal): Promise<ViewerContract> {
   return apiRequest<ViewerContract>("/api/v1/me", { signal });
 }
@@ -229,6 +238,17 @@ export function signUpAccount(body: {
   fullName: string;
 }): Promise<AuthSuccessContract> {
   return apiRequest<AuthSuccessContract>("/api/v1/auth/signup", {
+    method: "POST",
+    body,
+    authenticated: false,
+  });
+}
+
+export function signInAccount(body: {
+  email: string;
+  password: string;
+}): Promise<AuthSessionContract> {
+  return apiRequest<AuthSessionContract>("/api/v1/auth/login", {
     method: "POST",
     body,
     authenticated: false,
@@ -1425,5 +1445,124 @@ export function unregisterPushToken(
   return apiRequest("/api/v1/me/push-token", {
     method: "DELETE",
     body: { token },
+  });
+}
+
+export function fetchNotificationPreferences(
+  signal?: AbortSignal
+): Promise<NotificationPreferencesContract> {
+  return apiRequest("/api/v1/me/notification-preferences", { signal });
+}
+
+export function updateNotificationPreferences(
+  preferences: NotificationPreferencesContract["preferences"]
+): Promise<NotificationPreferencesUpdateResultContract> {
+  return apiRequest("/api/v1/me/notification-preferences", {
+    method: "PATCH",
+    body: { preferences },
+  });
+}
+
+export function fetchMemberInvite(
+  token: string,
+  signal?: AbortSignal
+): Promise<MemberInviteContract> {
+  return apiRequest(`/api/v1/invites/${encodeURIComponent(token)}`, {
+    authenticated: false,
+    signal,
+  });
+}
+
+export function acceptMemberInvite(
+  token: string
+): Promise<MemberInviteAcceptResultContract> {
+  return apiRequest(`/api/v1/invites/${encodeURIComponent(token)}/accept`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+export function bulkImportSchoolMembers(
+  slug: string,
+  rows: RosterBulkImportRowContract[]
+): Promise<RosterBulkImportResultContract> {
+  return apiRequest(`/api/v1/schools/${encodeURIComponent(slug)}/members/bulk`, {
+    method: "POST",
+    body: { rows },
+  });
+}
+
+export function bulkImportTeamMembers(
+  slug: string,
+  rows: RosterBulkImportRowContract[]
+): Promise<RosterBulkImportResultContract> {
+  return apiRequest(`/api/v1/teams/${encodeURIComponent(slug)}/members/bulk`, {
+    method: "POST",
+    body: { rows },
+  });
+}
+
+export function fetchGlobalSchedule(options?: {
+  limit?: number;
+  signal?: AbortSignal;
+}): Promise<GlobalScheduleContract> {
+  return apiRequest("/api/v1/schedule", {
+    signal: options?.signal,
+    query: options?.limit ? { limit: options.limit } : undefined,
+  });
+}
+
+export function fetchAdminFlags(options?: {
+  page?: number;
+  unresolvedOnly?: boolean;
+  signal?: AbortSignal;
+}): Promise<AdminFlagsListContract> {
+  return apiRequest("/api/v1/admin/flags", {
+    signal: options?.signal,
+    query: {
+      page: options?.page,
+      unresolved: options?.unresolvedOnly ? "1" : undefined,
+    },
+  });
+}
+
+export function resolveAdminFlag(
+  flagId: string
+): Promise<AdminFlagMutationResultContract> {
+  return apiRequest(`/api/v1/admin/flags/${encodeURIComponent(flagId)}`, {
+    method: "POST",
+    body: { action: "resolve" },
+  });
+}
+
+export function deleteAdminFlag(
+  flagId: string
+): Promise<AdminFlagMutationResultContract> {
+  return apiRequest(`/api/v1/admin/flags/${encodeURIComponent(flagId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function fetchAdminUsers(options?: {
+  page?: number;
+  q?: string;
+  signal?: AbortSignal;
+}): Promise<AdminUsersListContract> {
+  return apiRequest("/api/v1/admin/users", {
+    signal: options?.signal,
+    query: {
+      page: options?.page,
+      q: options?.q,
+    },
+  });
+}
+
+export function updateAdminUserRole(
+  userId: string,
+  role: UserRole
+): Promise<AdminUserRoleUpdateResultContract> {
+  return apiRequest(`/api/v1/admin/users/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    body: { role },
   });
 }
