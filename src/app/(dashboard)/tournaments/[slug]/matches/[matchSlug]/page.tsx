@@ -218,6 +218,8 @@ export default async function MatchPage({ params }: Props) {
       <BackLink href={backHref}>{backLabel}</BackLink>
       <MatchConsole
         tournamentId={tournament.id}
+        tournamentSlug={tournament.slug}
+        matchSlug={match.slug}
         tournamentDate={tournament.date}
         match={{
           id: match.id,

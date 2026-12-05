@@ -22,12 +22,11 @@ import { useCallback, useLayoutEffect, useState } from "react";
 import { Alert } from "react-native";
 import {
   fetchMatchConsole,
-  runMatchConsoleAction,
   runMatchCrewAction,
-  saveMatchSetScore,
 } from "~/api/endpoints";
 import { useSession } from "~/auth/session";
 import { usePolling } from "~/lib/use-polling";
+import { useScoreOutbox } from "~/offline/use-score-outbox";
 import { MatchConsolePanel } from "~/tournament/match-console-panel";
 import { ErrorScreen, LoadingScreen } from "~/tournament/screen-state";
 import { messageFor, usePublicLoader } from "~/tournament/use-public-loader";
@@ -45,6 +44,7 @@ export default function MatchConsoleScreen() {
   const [consoleData, setConsoleData] = useState<MatchConsoleContract | null>(
     null
   );
+  const { pendingCount, enqueue, flush } = useScoreOutbox();
 
   const load = useCallback(
     (signal?: AbortSignal) => {
@@ -102,7 +102,9 @@ export default function MatchConsoleScreen() {
     setConsoleData(next);
   }
 
-  async function runAction(action: () => Promise<{ console: MatchConsoleContract }>) {
+  async function runCrewAction(
+    action: () => Promise<{ console: MatchConsoleContract }>
+  ) {
     setBusy(true);
     setActionError(null);
     try {
@@ -117,15 +119,37 @@ export default function MatchConsoleScreen() {
     }
   }
 
+  async function enqueueLifecycle(
+    action: "warmup" | "start" | "pause" | "finalize" | "reopen",
+    winnerSlug?: string | null
+  ) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await enqueue({
+        tournamentSlug: slug!,
+        matchSlug: matchSlug!,
+        type: action,
+        payload:
+          action === "finalize" ? { winnerSlug: winnerSlug ?? null } : {},
+      });
+      await flush();
+      await refresh();
+      haptics.success();
+    } catch (cause) {
+      setActionError(messageFor(cause, "Could not queue match update."));
+      haptics.error();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function confirmFinalize(winnerSlug: string | null, label: string) {
     Alert.alert("Finalize match", `Record result: ${label}?`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Finalize",
-        onPress: () =>
-          void runAction(() =>
-            runMatchConsoleAction(slug!, matchSlug!, "finalize", { winnerSlug })
-          ),
+        onPress: () => void enqueueLifecycle("finalize", winnerSlug),
       },
     ]);
   }
@@ -134,6 +158,12 @@ export default function MatchConsoleScreen() {
     <ScreenScroll refreshing={isRefreshing} onRefresh={refresh}>
       {actionError ? (
         <Banner tone="error" message={actionError} onDismiss={() => setActionError(null)} />
+      ) : null}
+      {pendingCount > 0 ? (
+        <Banner
+          tone="warning"
+          message={`${pendingCount} score update${pendingCount === 1 ? "" : "s"} waiting to sync.`}
+        />
       ) : null}
       <MatchConsolePanel
         data={view}
@@ -157,37 +187,42 @@ export default function MatchConsoleScreen() {
                 { text: "Cancel", style: "cancel" },
                 {
                   text: "Reopen",
-                  onPress: () =>
-                    void runAction(() =>
-                      runMatchConsoleAction(slug!, matchSlug!, "reopen")
-                    ),
+                  onPress: () => void enqueueLifecycle("reopen"),
                 },
               ]
             );
             return;
           }
-          void runAction(() =>
-            runMatchConsoleAction(slug!, matchSlug!, action)
-          );
+          void enqueueLifecycle(action);
         }}
         onSaveSet={async (setNumber, teamAScore, teamBScore) => {
           setActionError(null);
           try {
-            const result = await saveMatchSetScore(
-              slug!,
-              matchSlug!,
-              setNumber,
-              teamAScore,
-              teamBScore
-            );
-            await applyConsole(result.console);
+            await enqueue({
+              tournamentSlug: slug!,
+              matchSlug: matchSlug!,
+              type: "set_score",
+              payload: { setNumber, teamAScore, teamBScore },
+            });
+            setConsoleData((current) => {
+              if (!current) return current;
+              const sets = [...current.sets];
+              const index = sets.findIndex((row) => row.setNumber === setNumber);
+              if (index >= 0) {
+                sets[index] = { setNumber, teamAScore, teamBScore };
+              } else {
+                sets.push({ setNumber, teamAScore, teamBScore });
+              }
+              return { ...current, sets };
+            });
+            await flush();
           } catch (cause) {
             setActionError(messageFor(cause, "Could not save the score."));
             haptics.error();
           }
         }}
         onCrewAction={(action, role) => {
-          void runAction(() => {
+          void runCrewAction(() => {
             if (action === "claim") {
               return runMatchCrewAction(slug!, matchSlug!, "claim", { role });
             }

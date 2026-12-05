@@ -195,7 +195,7 @@ export function OfflineControls() {
         <ul className="space-y-1.5 text-muted-foreground list-disc list-inside">
           <li>Pages you have already visited remain cached on your device.</li>
           <li>Scores and match cards will automatically update once you step near a window or reconnect.</li>
-          <li>For hosts and referees, offline score sheets can be synced as soon as network returns.</li>
+          <li>For hosts and referees, score updates entered offline are queued on this device and sync when the network returns.</li>
         </ul>
       </div>
 

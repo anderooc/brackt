@@ -64,7 +64,6 @@ import {
   startWarmup,
   startMatch,
   pauseMatch,
-  saveSetScore,
   finalizeMatch,
   reopenMatch,
 } from "../actions";
@@ -72,6 +71,9 @@ import { MatchStartTimeEditor } from "../match-start-time-editor";
 import { MatchCourtEditor } from "../match-court-editor";
 import { MatchRefCrewPanel } from "./match-ref-crew-panel";
 import type { MatchRefCrewState } from "@/lib/tournaments/match-ref-crew";
+import { pendingScoreOutboxCount } from "@/lib/offline/score-outbox";
+import { getWebScoreOutbox } from "../score-outbox-web";
+import { isDeviceOnline } from "@/lib/offline/offline-storage";
 
 interface ConsoleMatch {
   id: string;
@@ -102,6 +104,8 @@ const SAVE_DEBOUNCE_MS = 1000;
 
 export function MatchConsole({
   tournamentId,
+  tournamentSlug,
+  matchSlug,
   tournamentDate,
   match,
   settings,
@@ -115,6 +119,8 @@ export function MatchConsole({
   isRefMember,
 }: {
   tournamentId: string;
+  tournamentSlug: string;
+  matchSlug: string;
   tournamentDate: string;
   match: ConsoleMatch;
   settings: ConsoleSettings;
@@ -129,6 +135,8 @@ export function MatchConsole({
 }) {
   const router = useRouter();
   const canControl = canScore || canRunLifecycle;
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [deviceOnline, setDeviceOnline] = useState(true);
 
   const phase: MatchPhase = matchPhase({
     status: match.status,
@@ -251,17 +259,78 @@ export function MatchConsole({
     };
   }, [match.id, router]);
 
+  useEffect(() => {
+    const outbox = getWebScoreOutbox();
+    let cancelled = false;
+    void outbox.hydrate().then(() => {
+      if (!cancelled) void outbox.flush();
+    });
+    const unsubscribe = outbox.subscribe((ops) => {
+      setPendingSyncCount(pendingScoreOutboxCount(ops));
+    });
+    const onOnline = () => {
+      setDeviceOnline(true);
+      void outbox.flush().then(() => router.refresh());
+    };
+    const onOffline = () => setDeviceOnline(false);
+    setDeviceOnline(isDeviceOnline());
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [router]);
+
   async function runLifecycle(
-    fn: () => Promise<{ error?: string | null; success?: true } | undefined>
+    type: "warmup" | "start" | "pause" | "finalize" | "reopen",
+    winnerId?: string | null
   ) {
     setBusy(true);
-    const result = await fn();
-    setBusy(false);
-    if (result?.error) {
-      toast.error(result.error);
-      return;
+    try {
+      if (isDeviceOnline() && type !== "finalize") {
+        const direct =
+          type === "warmup"
+            ? await startWarmup(match.id)
+            : type === "start"
+              ? await startMatch(match.id)
+              : type === "pause"
+                ? await pauseMatch(match.id)
+                : await reopenMatch(match.id);
+        if (direct?.error) {
+          toast.error(direct.error);
+          return;
+        }
+        router.refresh();
+        return;
+      }
+      if (isDeviceOnline() && type === "finalize") {
+        const direct = await finalizeMatch(match.id, winnerId ?? null);
+        if (direct?.error) {
+          toast.error(direct.error);
+          return;
+        }
+        router.refresh();
+        return;
+      }
+
+      await getWebScoreOutbox().enqueue({
+        tournamentSlug,
+        matchSlug,
+        matchId: match.id,
+        type,
+        payload: type === "finalize" ? { winnerId: winnerId ?? null } : {},
+      });
+      toast.message(
+        isDeviceOnline()
+          ? "Queued match update."
+          : "Saved offline — will sync when you're back online."
+      );
+    } finally {
+      setBusy(false);
     }
-    router.refresh();
   }
 
   const winnerName =
@@ -368,6 +437,16 @@ export function MatchConsole({
         onBusyChange={setBusy}
       />
 
+      {!deviceOnline || pendingSyncCount > 0 ? (
+        <Card>
+          <CardContent className="py-3 text-sm text-muted-foreground">
+            {!deviceOnline
+              ? "You're offline. Score and match updates are saved on this device and will sync when the gym network returns."
+              : `${pendingSyncCount} score update${pendingSyncCount === 1 ? "" : "s"} waiting to sync.`}
+          </CardContent>
+        </Card>
+      ) : null}
+
       {/* Lifecycle / scorekeeper — live score sits above sets */}
       {phase === "completed" ? (
         <Card>
@@ -381,7 +460,7 @@ export function MatchConsole({
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                onClick={() => void runLifecycle(() => reopenMatch(match.id))}
+                onClick={() => void runLifecycle("reopen")}
               >
                 <RotateCcw className="h-4 w-4" />
                 Reopen for corrections
@@ -422,7 +501,7 @@ export function MatchConsole({
             </p>
             <Button
               disabled={busy || !hasTeams}
-              onClick={() => void runLifecycle(() => startMatch(match.id))}
+              onClick={() => void runLifecycle("start")}
             >
               <Play className="h-4 w-4" />
               Resume match
@@ -434,7 +513,7 @@ export function MatchConsole({
           <CardContent className="flex flex-col gap-3 py-6 sm:flex-row sm:justify-center">
             <Button
               disabled={busy || !hasTeams}
-              onClick={() => void runLifecycle(() => startWarmup(match.id))}
+              onClick={() => void runLifecycle("warmup")}
             >
               <Timer className="h-4 w-4" />
               Start warmup
@@ -442,7 +521,7 @@ export function MatchConsole({
             <Button
               variant="outline"
               disabled={busy || !hasTeams}
-              onClick={() => void runLifecycle(() => startMatch(match.id))}
+              onClick={() => void runLifecycle("start")}
             >
               <Play className="h-4 w-4" />
               Start match
@@ -459,7 +538,7 @@ export function MatchConsole({
             />
             <Button
               disabled={busy}
-              onClick={() => void runLifecycle(() => startMatch(match.id))}
+              onClick={() => void runLifecycle("start")}
             >
               <Play className="h-4 w-4" />
               Start match
@@ -473,6 +552,8 @@ export function MatchConsole({
             <Scorekeeper
             key={`${match.id}-${activeSetNumber}`}
             matchId={match.id}
+            tournamentSlug={tournamentSlug}
+            matchSlug={matchSlug}
             setNumber={activeSetNumber}
             liveSetNumber={liveSetNumber}
             target={activeTarget}
@@ -499,7 +580,7 @@ export function MatchConsole({
                   variant="outline"
                   size="sm"
                   disabled={busy}
-                  onClick={() => void runLifecycle(() => pauseMatch(match.id))}
+                  onClick={() => void runLifecycle("pause")}
                 >
                   <Pause className="h-4 w-4" />
                   Pause match
@@ -510,9 +591,7 @@ export function MatchConsole({
                     size="sm"
                     disabled={busy}
                     onClick={() =>
-                      void runLifecycle(() =>
-                        finalizeMatch(match.id, match.teamA!.id)
-                      )
+                      void runLifecycle("finalize", match.teamA!.id)
                     }
                   >
                     {teamAName} wins
@@ -524,9 +603,7 @@ export function MatchConsole({
                     size="sm"
                     disabled={busy}
                     onClick={() =>
-                      void runLifecycle(() =>
-                        finalizeMatch(match.id, match.teamB!.id)
-                      )
+                      void runLifecycle("finalize", match.teamB!.id)
                     }
                   >
                     {teamBName} wins
@@ -537,9 +614,7 @@ export function MatchConsole({
                     variant="ghost"
                     size="sm"
                     disabled={busy}
-                    onClick={() =>
-                      void runLifecycle(() => finalizeMatch(match.id, null))
-                    }
+                    onClick={() => void runLifecycle("finalize", null)}
                   >
                     Record tie
                   </Button>
@@ -673,6 +748,8 @@ export function MatchConsole({
  */
 function Scorekeeper({
   matchId,
+  tournamentSlug,
+  matchSlug,
   setNumber,
   liveSetNumber,
   target,
@@ -686,6 +763,8 @@ function Scorekeeper({
   editingPastSet,
 }: {
   matchId: string;
+  tournamentSlug: string;
+  matchSlug: string;
   setNumber: number;
   liveSetNumber: number;
   target: number;
@@ -717,26 +796,39 @@ function Scorekeeper({
     (scoreA: number, scoreB: number) => {
       const run = async () => {
         if (mounted.current) setSaving(true);
-        const fd = new FormData();
-        fd.set("matchId", matchId);
-        fd.set("setNumber", String(setNumber));
-        fd.set("teamAScore", String(scoreA));
-        fd.set("teamBScore", String(scoreB));
-        const result = await saveSetScore(fd);
-        if (!mounted.current) return;
-        setSaving(false);
-        if (result?.error) {
-          toast.error(result.error);
-          return;
+        try {
+          await getWebScoreOutbox().enqueue({
+            tournamentSlug,
+            matchSlug,
+            matchId,
+            type: "set_score",
+            payload: {
+              setNumber,
+              teamAScore: scoreA,
+              teamBScore: scoreB,
+            },
+          });
+          if (!mounted.current) return;
+          if (latest.current.a === scoreA && latest.current.b === scoreB) {
+            dirtyRef.current = false;
+          }
+          if (isDeviceOnline()) {
+            router.refresh();
+          }
+        } catch (cause) {
+          if (!mounted.current) return;
+          toast.error(
+            cause instanceof Error
+              ? cause.message
+              : "Could not save the score."
+          );
+        } finally {
+          if (mounted.current) setSaving(false);
         }
-        if (latest.current.a === scoreA && latest.current.b === scoreB) {
-          dirtyRef.current = false;
-        }
-        router.refresh();
       };
       saveChain.current = saveChain.current.then(run, run);
     },
-    [matchId, setNumber, router]
+    [matchId, tournamentSlug, matchSlug, setNumber, router]
   );
 
   useEffect(() => {
