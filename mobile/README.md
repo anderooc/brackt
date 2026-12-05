@@ -137,8 +137,9 @@ schedules, tournament chat (with Supabase realtime), host tools (registrations,
 setup, schedule, ref/court assignment, payment/waiver/packet settings), profile
 (avatar, school, teams, notifications), and account deletion.
 
-Still to come: offline score entry, richer notification preferences, and
-auto-schedule controls on the global schedule screen.
+Also covered: shared offline score outbox (web + mobile), notification
+preferences, member invite accept deep links, roster CSV bulk import, host
+global schedule screen, thin admin (flags + roles), and About link.
 
 ## Push notifications
 

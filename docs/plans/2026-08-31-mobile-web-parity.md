@@ -32,4 +32,12 @@
 
 ## Phase 6 — Production push
 - [x] EAS build docs (already in README)
-- [ ] Notification preferences (later)
+- [x] Notification preferences (API + mobile screen)
+
+## Phase 7 — Shared offline scoring + remaining parity
+- [x] Shared durable score outbox (web + mobile match consoles)
+- [x] Member invite accept API + mobile deep link
+- [x] Roster CSV bulk import API + mobile UI
+- [x] Global organizer schedule screen
+- [x] Thin mobile admin (content flags + user roles)
+- [x] Kiosk share link + About link
