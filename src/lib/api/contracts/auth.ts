@@ -20,3 +20,10 @@ export interface AuthSuccessContract {
   success: true;
   message?: string;
 }
+
+/** Session tokens returned by the rate-limited mobile login endpoint. */
+export interface AuthSessionContract {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number | null;
+}

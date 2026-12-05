@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { AuthSessionContract } from "@/lib/api/contracts/auth";
 import type { Session } from "@supabase/supabase-js";
 import {
   createContext,
@@ -26,6 +27,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { ApiClientError } from "~/api/client";
+import { signInAccount } from "~/api/endpoints";
 import { registerAuthRefreshLifecycle, supabase } from "./supabase";
 
 interface SessionState {
@@ -87,9 +90,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
+    // Go through the rate-limited API instead of hitting Supabase Auth directly.
+    let session: AuthSessionContract;
+    try {
+      session = await signInAccount({
+        email: email.trim(),
+        password,
+      });
+    } catch (cause) {
+      if (cause instanceof ApiClientError) throw new Error(cause.message);
+      throw cause;
+    }
+
+    const { error } = await supabase.auth.setSession({
+      access_token: session.accessToken,
+      refresh_token: session.refreshToken,
     });
     if (error) throw new Error(error.message);
   }, []);

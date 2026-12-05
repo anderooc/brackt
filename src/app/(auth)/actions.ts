@@ -21,7 +21,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loginSchema } from "@/lib/validators";
-import { appBaseUrl } from "@/lib/email/resend";
 import { checkAuthRateLimit } from "@/lib/rate-limit/auth";
 import {
   confirmPasswordResetForViewer,
@@ -29,6 +28,7 @@ import {
   signUpAccount,
 } from "@/lib/api/queries/auth-mutations";
 import { getCurrentUser } from "@/lib/auth";
+import { webPasswordResetRedirectTo } from "@/lib/security/password-reset-redirect";
 
 export async function login(formData: FormData) {
   const raw = {
@@ -71,7 +71,7 @@ export async function requestPasswordReset(formData: FormData) {
   try {
     const result = await requestPasswordResetEmail({
       email: raw.email,
-      redirectTo: `${appBaseUrl()}/auth/callback?next=/reset-password`,
+      redirectTo: webPasswordResetRedirectTo(),
     });
     return {
       success: true as const,

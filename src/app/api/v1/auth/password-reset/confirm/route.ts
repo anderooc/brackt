@@ -37,9 +37,13 @@ export const POST = apiHandler(async (request: Request) => {
   }
 
   return jsonSuccess(
-    await confirmPasswordResetForViewer(user, {
-      password: body.password,
-      confirmPassword: body.confirmPassword,
-    })
+    await confirmPasswordResetForViewer(
+      user,
+      {
+        password: body.password,
+        confirmPassword: body.confirmPassword,
+      },
+      { request }
+    )
   );
 });

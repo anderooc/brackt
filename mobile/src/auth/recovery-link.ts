@@ -18,6 +18,7 @@
 
 import { useSyncExternalStore } from "react";
 
+/** Keep in sync with `src/lib/security/password-reset-redirect.ts`. */
 export const MOBILE_PASSWORD_RESET_REDIRECT = "brackt://reset-password";
 
 function linkParams(url: string): URLSearchParams | null {

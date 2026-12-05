@@ -16,7 +16,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { AuthSuccessContract } from "@/lib/api/contracts/auth";
+import type {
+  AuthSessionContract,
+  AuthSuccessContract,
+} from "@/lib/api/contracts/auth";
 import type { CreateEntityResultContract } from "@/lib/api/contracts/create";
 import type { CreateOptionsContract } from "@/lib/api/contracts/create-options";
 import type {
@@ -152,6 +155,17 @@ export function createTournament(body: {
   return apiRequest<CreateEntityResultContract>("/api/v1/tournaments", {
     method: "POST",
     body,
+  });
+}
+
+export function signInAccount(body: {
+  email: string;
+  password: string;
+}): Promise<AuthSessionContract> {
+  return apiRequest<AuthSessionContract>("/api/v1/auth/login", {
+    method: "POST",
+    body,
+    authenticated: false,
   });
 }
 

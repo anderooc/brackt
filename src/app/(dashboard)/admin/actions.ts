@@ -66,7 +66,12 @@ export async function setUserRole(userId: string, role: UserRole) {
 
   await db
     .update(users)
-    .set({ role, updatedAt: new Date() })
+    .set({
+      role,
+      // Manual role changes are no longer tied to ADMIN_EMAILS bootstrap.
+      adminViaBootstrap: false,
+      updatedAt: new Date(),
+    })
     .where(eq(users.id, userId));
 
   revalidatePath("/admin");

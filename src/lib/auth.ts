@@ -82,15 +82,48 @@ export async function resolveAppUser(authUser: AuthIdentity) {
     .limit(1);
 
   if (dbUser) {
-    // Auto-promote bootstrap admins on every login so revoking an env entry
-    // does not leak access (we don't auto-demote, that stays manual).
+    // Bootstrap list is authoritative for emails it contains: promote when
+    // listed, and demote bootstrap-granted admins when removed from the list.
+    // Manually promoted admins (adminViaBootstrap=false) are left alone.
     if (shouldBeAdmin && dbUser.role !== "admin") {
       const [promoted] = await db
         .update(users)
-        .set({ role: "admin", updatedAt: new Date() })
+        .set({
+          role: "admin",
+          adminViaBootstrap: true,
+          updatedAt: new Date(),
+        })
         .where(eq(users.id, dbUser.id))
         .returning();
-      return promoted ?? { ...dbUser, role: "admin" as const };
+      return (
+        promoted ?? {
+          ...dbUser,
+          role: "admin" as const,
+          adminViaBootstrap: true,
+        }
+      );
+    }
+    if (
+      !shouldBeAdmin &&
+      dbUser.role === "admin" &&
+      dbUser.adminViaBootstrap
+    ) {
+      const [demoted] = await db
+        .update(users)
+        .set({
+          role: "player",
+          adminViaBootstrap: false,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, dbUser.id))
+        .returning();
+      return (
+        demoted ?? {
+          ...dbUser,
+          role: "player" as const,
+          adminViaBootstrap: false,
+        }
+      );
     }
     return dbUser;
   }
@@ -111,6 +144,7 @@ export async function resolveAppUser(authUser: AuthIdentity) {
       displayEmail: accountEmail || null,
       displaySchool: university,
       role: shouldBeAdmin ? "admin" : "player",
+      adminViaBootstrap: shouldBeAdmin,
     })
     .onConflictDoNothing({ target: users.authId })
     .returning();
@@ -135,13 +169,21 @@ export const getCurrentUser = cache(async () => {
 
   if (!authUser) return null;
 
-  return resolveAppUser(authUser);
+  const user = await resolveAppUser(authUser);
+  if (user?.disabledAt) {
+    await supabase.auth.signOut();
+    return null;
+  }
+  return user;
 });
 
 export async function requireUser() {
   const user = await getCurrentUser();
   if (!user) {
     throw new Error("Unauthorized");
+  }
+  if (user.disabledAt) {
+    throw new Error("This account has been disabled.");
   }
   return user;
 }

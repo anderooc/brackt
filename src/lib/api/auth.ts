@@ -18,6 +18,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser, resolveAppUser, type AppUser } from "@/lib/auth";
+import { assertCookieMutationOrigin } from "@/lib/security/cookie-mutation-origin";
 import { bearerTokenFromRequest } from "./bearer-token";
 import { forbidden, tokenExpired, unauthorized } from "./errors";
 
@@ -58,10 +59,8 @@ function looksExpired(error: { message?: string; code?: string }): boolean {
 }
 
 /**
- * The web app checks `disabledAt` at each mutation site. This surface enforces
- * it once at the boundary instead, matching the `disabled_at IS NULL` condition
- * the RLS helpers apply, so a disabled account cannot read through the API
- * either.
+ * Enforced at the API boundary (and in `requireUser` for server actions),
+ * matching the `disabled_at IS NULL` condition the RLS helpers apply.
  */
 function assertEnabled(user: AppUser): AppUser {
   if (user.disabledAt) {
@@ -101,5 +100,6 @@ export async function resolveViewer(request: Request): Promise<Viewer | null> {
 export async function requireViewer(request: Request): Promise<Viewer> {
   const viewer = await resolveViewer(request);
   if (!viewer) throw unauthorized();
+  assertCookieMutationOrigin(request, viewer.transport);
   return viewer;
 }
