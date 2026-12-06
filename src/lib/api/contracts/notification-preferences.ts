@@ -16,11 +16,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { NotificationPreference } from "@/lib/notifications/preferences-shared";
 import type { UserNotificationKind } from "@/types";
 
+/** Wire-safe preference flags — keep this file free of server imports. */
+export type NotificationPreferenceContract = {
+  pushEnabled: boolean;
+  emailEnabled: boolean;
+};
+
 export type NotificationPreferencesContract = {
-  preferences: Record<UserNotificationKind, NotificationPreference>;
+  preferences: Record<UserNotificationKind, NotificationPreferenceContract>;
 };
 
 export type NotificationPreferencesUpdateResultContract =
