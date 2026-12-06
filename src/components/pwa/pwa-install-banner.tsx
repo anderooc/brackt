@@ -63,7 +63,7 @@ export function PwaInstallBanner() {
             Install brackt app
           </p>
           <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-            Instant court schedules and offline score entry that syncs when you're back online.
+            Instant court schedules and offline score entry that syncs when you&apos;re back online.
           </p>
         </div>
 
