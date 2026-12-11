@@ -62,6 +62,8 @@ export async function TournamentSetupPanel({
         .select({
           courtId: courts.id,
           courtName: courts.name,
+          courtLocation: courts.location,
+          courtDirections: courts.directions,
           divisionId: divisions.id,
           divisionName: divisions.name,
         })
@@ -86,12 +88,21 @@ export async function TournamentSetupPanel({
     ]);
 
   type CourtDivPair = { divisionId: string; divisionName: string };
+  type CourtMeta = {
+    name: string;
+    location: string | null;
+    directions: string | null;
+  };
   const courtOrder: string[] = [];
-  const courtNameById = new Map<string, string>();
+  const courtMetaById = new Map<string, CourtMeta>();
   const pairsByCourt = new Map<string, CourtDivPair[]>();
   for (const row of courtJoinRows) {
-    if (!courtNameById.has(row.courtId)) {
-      courtNameById.set(row.courtId, row.courtName);
+    if (!courtMetaById.has(row.courtId)) {
+      courtMetaById.set(row.courtId, {
+        name: row.courtName,
+        location: row.courtLocation ?? null,
+        directions: row.courtDirections ?? null,
+      });
       courtOrder.push(row.courtId);
     }
     if (row.divisionId && row.divisionName) {
@@ -108,9 +119,12 @@ export async function TournamentSetupPanel({
     const pairs = (pairsByCourt.get(cid) ?? [])
       .slice()
       .sort((a, b) => a.divisionName.localeCompare(b.divisionName));
+    const meta = courtMetaById.get(cid)!;
     return {
       id: cid,
-      name: courtNameById.get(cid)!,
+      name: meta.name,
+      location: meta.location,
+      directions: meta.directions,
       divisionIds: pairs.map((p) => p.divisionId),
       divisionNames: pairs.map((p) => p.divisionName),
     };
@@ -158,6 +172,7 @@ export async function TournamentSetupPanel({
           tournamentCourts={tournamentCourts.map((c) => ({
             id: c.id,
             name: c.name,
+            location: c.location,
             divisionIds: c.divisionIds,
           }))}
           isOrganizer={canEditSetup}
@@ -176,7 +191,7 @@ export async function TournamentSetupPanel({
         </h2>
         {!emptySetup && (
           <p className="text-sm text-muted-foreground">
-            Used when auto-scheduling matches and on the live scoring view.
+            Group courts by gym or area and add directions so players and refs can find them quickly.
           </p>
         )}
         <CourtManager
@@ -184,6 +199,8 @@ export async function TournamentSetupPanel({
           courts={tournamentCourts.map((c) => ({
             id: c.id,
             name: c.name,
+            location: c.location,
+            directions: c.directions,
             divisionNames: c.divisionNames,
           }))}
           isOrganizer={canEditSetup}

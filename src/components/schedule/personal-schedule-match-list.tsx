@@ -21,12 +21,13 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { ArrowRight, CalendarClock } from "lucide-react";
+import { ArrowRight, CalendarClock, Navigation } from "lucide-react";
 import type { PersonalScheduleMatchContract } from "@/lib/api/contracts/personal-schedule";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { formatTournamentDateDisplay } from "@/lib/date-iso";
+import { formatCourtLabel } from "@/lib/tournaments/court-display";
 
 const ROLE_LABELS: Record<PersonalScheduleMatchContract["role"], string> = {
   playing: "Playing",
@@ -46,7 +47,11 @@ export function UpNextMatch({
   const scheduledTime = new Date(match.scheduledTime);
   const warmupStart = match.warmupStart ? new Date(match.warmupStart) : null;
   const href = `/tournaments/${match.tournamentSlug}/matches/${match.matchSlug}`;
-  const where = [match.courtName, match.contextLabel || null].filter(Boolean);
+  const courtLabel = formatCourtLabel({
+    name: match.courtName,
+    location: match.courtLocation,
+  });
+  const where = [courtLabel, match.contextLabel || null].filter(Boolean);
 
   return (
     <Link
@@ -82,6 +87,12 @@ export function UpNextMatch({
         </p>
         {where.length > 0 ? (
           <p className="text-sm text-muted-foreground">{where.join(" · ")}</p>
+        ) : null}
+        {match.courtDirections ? (
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <Navigation className="mt-0.5 size-3 shrink-0" aria-hidden />
+            <span className="line-clamp-2">{match.courtDirections}</span>
+          </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <Badge variant="secondary" className="text-[10px] uppercase">
@@ -166,8 +177,12 @@ function PersonalScheduleRow({
 }) {
   const scheduledTime = new Date(match.scheduledTime);
   const warmupStart = match.warmupStart ? new Date(match.warmupStart) : null;
+  const courtLabel = formatCourtLabel({
+    name: match.courtName,
+    location: match.courtLocation,
+  });
   const meta = [
-    match.courtName,
+    courtLabel,
     match.contextLabel || null,
     match.refTeamName ? `Ref ${match.refTeamName}` : null,
   ].filter(Boolean);

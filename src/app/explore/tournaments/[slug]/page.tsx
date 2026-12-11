@@ -5,7 +5,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Monitor } from "lucide-react";
+import { ArrowRight, MapPin, Monitor, Navigation } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { pageMetadata } from "@/lib/metadata";
 import { PublicRegistrationAvailability } from "@/components/public-registration-availability";
@@ -13,7 +13,12 @@ import { PublicTournamentLayout } from "@/components/tournament-public/public-to
 import { OverviewLiveMatches } from "@/components/tournament-public/overview-live-matches";
 import { ShareScoreboardDialog } from "@/components/tournament-public/share-scoreboard-dialog";
 import { loadPublicTournamentShell } from "@/lib/tournament-public/load-shell";
-import { findPostedTournamentId, loadPublicTournamentMatches } from "@/lib/api/queries/tournament-detail";
+import {
+  findPostedTournamentId,
+  loadPublicTournamentCourts,
+  loadPublicTournamentMatches,
+} from "@/lib/api/queries/tournament-detail";
+import { groupCourtsByLocation } from "@/lib/tournaments/court-display";
 import { loadPublicTournamentPlay } from "@/lib/api/queries/tournament-play";
 import { flattenBrackets } from "@/lib/tournament-public/flatten-brackets";
 import { decidedChampions } from "@/lib/tournament-public/champions";
@@ -47,7 +52,17 @@ export default async function ExploreTournamentPage({ params }: Props) {
   const { slug } = await params;
   const shell = await loadPublicTournamentShell(slug);
   const posted = await findPostedTournamentId(slug);
-  const matches = posted ? await loadPublicTournamentMatches(posted.id) : [];
+  const [matches, courts] = posted
+    ? await Promise.all([
+        loadPublicTournamentMatches(posted.id),
+        loadPublicTournamentCourts(posted.id),
+      ])
+    : [[], []];
+  const courtGroups = groupCourtsByLocation(courts);
+  const hasCourtDetails = courts.some(
+    (c) => Boolean(c.location) || Boolean(c.directions)
+  );
+  const showCourtGroupHeadings = courtGroups.some((g) => g.location !== null);
   const champions =
     posted && shell.listItem.status === "completed"
       ? decidedChampions(flattenBrackets(await loadPublicTournamentPlay(posted.id)))
@@ -93,6 +108,53 @@ export default async function ExploreTournamentPage({ params }: Props) {
         {/* Live / Recent Match Results Showcase */}
         {matches.length > 0 && (
           <OverviewLiveMatches slug={shell.slug} initialMatches={matches} />
+        )}
+
+        {/* Courts & Directions Directory */}
+        {hasCourtDetails && (
+          <section className="space-y-2.5" aria-label="Courts and directions">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Courts &amp; Directions
+            </h2>
+            <div className="space-y-4">
+              {courtGroups.map((group) => (
+                <div key={group.location ?? "__other"} className="space-y-2">
+                  {showCourtGroupHeadings && (
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      <span>{group.location ?? "Other courts"}</span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {group.courts.map((court) => (
+                      <div
+                        key={court.id}
+                        className="rounded-lg border border-border/80 bg-card/50 p-3 space-y-1.5"
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p className="text-sm font-semibold">{court.name}</p>
+                          {court.divisionNames.length > 0 && (
+                            <span className="text-[11px] text-muted-foreground truncate">
+                              {court.divisionNames.join(", ")}
+                            </span>
+                          )}
+                        </div>
+                        {court.directions ? (
+                          <p className="flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground whitespace-pre-line">
+                            <Navigation
+                              className="mt-0.5 h-3 w-3 shrink-0"
+                              aria-hidden
+                            />
+                            <span>{court.directions}</span>
+                          </p>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* Tournament Description */}

@@ -29,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { formatCourtLabel } from "@/lib/tournaments/court-display";
 import { updateBracketMatchCourt } from "../brackets/actions";
 
 const COURT_NONE_VALUE = "";
@@ -46,7 +47,7 @@ export function MatchCourtEditor({
   tournamentId: string;
   matchId: string;
   courtId: string | null;
-  courts: { id: string; name: string }[];
+  courts: { id: string; name: string; location?: string | null }[];
   disabled?: boolean;
 }) {
   const router = useRouter();
@@ -91,18 +92,18 @@ export function MatchCourtEditor({
       >
         <SelectTrigger size="sm" className="h-7 min-w-[7.5rem]">
           <SelectValue placeholder="Court">
-            {(v) =>
-              v && v !== COURT_NONE_VALUE
-                ? (courts.find((c) => c.id === v)?.name ?? "Court")
-                : "Assign court"
-            }
+            {(v) => {
+              if (!v || v === COURT_NONE_VALUE) return "Assign court";
+              const found = courts.find((c) => c.id === v);
+              return found ? formatCourtLabel(found) : "Court";
+            }}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={COURT_NONE_VALUE}>Unassigned</SelectItem>
           {courts.map((court) => (
             <SelectItem key={court.id} value={court.id}>
-              {court.name}
+              {formatCourtLabel(court)}
             </SelectItem>
           ))}
         </SelectContent>

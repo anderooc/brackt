@@ -40,6 +40,7 @@ import {
   updateMatchFormatSchema,
 } from "@/lib/validators";
 import { flagBlockedContent } from "@/lib/admin/content-flags";
+import { validateCourtInput } from "@/lib/tournaments/court-display";
 import { createTournamentWithHostLocks } from "@/lib/tournaments/tournament-creation";
 import {
   addTournamentStaffForUser,
@@ -750,16 +751,28 @@ export async function addCourt(tournamentId: string, formData: FormData) {
     .where(eq(tournaments.id, tournamentId))
     .limit(1);
 
-  if (!tournament || !await canEditTournamentSetup(tournament, user)) {
+  if (!tournament || !(await canEditTournamentSetup(tournament, user))) {
     return { error: "Courts cannot be edited in the current tournament stage." };
   }
 
   const rawName = formData.get("name");
-  const name = typeof rawName === "string" ? rawName.trim() : "";
-  if (!name) return { error: "Court name is required" };
+  const rawLocation = formData.get("location");
+  const rawDirections = formData.get("directions");
+  const normalized = validateCourtInput({
+    name: typeof rawName === "string" ? rawName : "",
+    location: typeof rawLocation === "string" ? rawLocation : null,
+    directions: typeof rawDirections === "string" ? rawDirections : null,
+  });
+  if (!normalized.ok) return { error: normalized.error };
 
   const courtContentError = await flagBlockedContent(user.id, [
-    { area: "court.name", text: name },
+    { area: "court.name", text: normalized.name },
+    ...(normalized.location
+      ? [{ area: "court.location", text: normalized.location }]
+      : []),
+    ...(normalized.directions
+      ? [{ area: "court.directions", text: normalized.directions }]
+      : []),
   ]);
   if (courtContentError) return { error: courtContentError };
 
@@ -769,7 +782,7 @@ export async function addCourt(tournamentId: string, formData: FormData) {
     .where(eq(courts.tournamentId, tournamentId));
 
   const duplicateCourt = existingCourts.some(
-    (court) => court.name.trim().toLowerCase() === name.toLowerCase()
+    (court) => court.name.trim().toLowerCase() === normalized.name.toLowerCase()
   );
   if (duplicateCourt) {
     return { error: "A court with this name already exists" };
@@ -777,7 +790,12 @@ export async function addCourt(tournamentId: string, formData: FormData) {
 
   const [inserted] = await db
     .insert(courts)
-    .values({ tournamentId, name })
+    .values({
+      tournamentId,
+      name: normalized.name,
+      location: normalized.location,
+      directions: normalized.directions,
+    })
     .returning({ id: courts.id });
 
   if (!inserted) {
@@ -785,7 +803,83 @@ export async function addCourt(tournamentId: string, formData: FormData) {
   }
 
   revalidatePath("/tournaments/[slug]", "page");
+  revalidatePath("/explore/tournaments/[slug]", "page");
   return { success: true as const, id: inserted.id };
+}
+
+export async function updateCourt(
+  tournamentId: string,
+  courtId: string,
+  formData: FormData
+) {
+  const user = await requireUser();
+
+  const [tournament] = await db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament || !(await canEditTournamentSetup(tournament, user))) {
+    return { error: "Courts cannot be edited in the current tournament stage." };
+  }
+
+  const [existingCourt] = await db
+    .select({ id: courts.id })
+    .from(courts)
+    .where(and(eq(courts.id, courtId), eq(courts.tournamentId, tournamentId)))
+    .limit(1);
+  if (!existingCourt) {
+    return { error: "Court not found" };
+  }
+
+  const rawName = formData.get("name");
+  const rawLocation = formData.get("location");
+  const rawDirections = formData.get("directions");
+  const normalized = validateCourtInput({
+    name: typeof rawName === "string" ? rawName : "",
+    location: typeof rawLocation === "string" ? rawLocation : null,
+    directions: typeof rawDirections === "string" ? rawDirections : null,
+  });
+  if (!normalized.ok) return { error: normalized.error };
+
+  const courtContentError = await flagBlockedContent(user.id, [
+    { area: "court.name", text: normalized.name },
+    ...(normalized.location
+      ? [{ area: "court.location", text: normalized.location }]
+      : []),
+    ...(normalized.directions
+      ? [{ area: "court.directions", text: normalized.directions }]
+      : []),
+  ]);
+  if (courtContentError) return { error: courtContentError };
+
+  const existingCourts = await db
+    .select({ id: courts.id, name: courts.name })
+    .from(courts)
+    .where(eq(courts.tournamentId, tournamentId));
+
+  const duplicateCourt = existingCourts.some(
+    (court) =>
+      court.id !== courtId &&
+      court.name.trim().toLowerCase() === normalized.name.toLowerCase()
+  );
+  if (duplicateCourt) {
+    return { error: "A court with this name already exists" };
+  }
+
+  await db
+    .update(courts)
+    .set({
+      name: normalized.name,
+      location: normalized.location,
+      directions: normalized.directions,
+    })
+    .where(and(eq(courts.id, courtId), eq(courts.tournamentId, tournamentId)));
+
+  revalidatePath("/tournaments/[slug]", "page");
+  revalidatePath("/explore/tournaments/[slug]", "page");
+  return { success: true as const };
 }
 
 export async function removeCourt(tournamentId: string, courtId: string) {
@@ -797,13 +891,16 @@ export async function removeCourt(tournamentId: string, courtId: string) {
     .where(eq(tournaments.id, tournamentId))
     .limit(1);
 
-  if (!tournament || !await canEditTournamentSetup(tournament, user)) {
+  if (!tournament || !(await canEditTournamentSetup(tournament, user))) {
     return { error: "Courts cannot be removed in the current tournament stage." };
   }
 
-  await db.delete(courts).where(eq(courts.id, courtId));
+  await db
+    .delete(courts)
+    .where(and(eq(courts.id, courtId), eq(courts.tournamentId, tournamentId)));
 
   revalidatePath("/tournaments/[slug]", "page");
+  revalidatePath("/explore/tournaments/[slug]", "page");
   return { success: true };
 }
 

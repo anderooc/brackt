@@ -56,6 +56,7 @@ interface Division {
 interface TournamentCourt {
   id: string;
   name: string;
+  location?: string | null;
   /** Pools this court is linked to (may be several) */
   divisionIds: string[];
 }
@@ -583,7 +584,14 @@ export function PoolManager({
                             }}
                           />
                           <span>
-                            <span className="font-medium">{court.name}</span>
+                            <span className="font-medium">
+                              {court.name}
+                              {court.location ? (
+                                <span className="font-normal text-muted-foreground">
+                                  {" "}· {court.location}
+                                </span>
+                              ) : null}
+                            </span>
                             {otherSummary && (
                               <span className="block text-xs text-muted-foreground">
                                 Also in: {otherSummary}

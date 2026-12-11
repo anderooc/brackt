@@ -87,6 +87,8 @@ interface ConsoleMatch {
   refTeamName: string | null;
   courtId: string | null;
   courtName: string | null;
+  courtLocation?: string | null;
+  courtDirections?: string | null;
   /** When set, organizers can assign a court from the console. */
   bracketId: string | null;
   sets: { setNumber: number; teamAScore: number; teamBScore: number }[];
@@ -124,7 +126,7 @@ export function MatchConsole({
   tournamentDate: string;
   match: ConsoleMatch;
   settings: ConsoleSettings;
-  courts: { id: string; name: string }[];
+  courts: { id: string; name: string; location?: string | null }[];
   canScore: boolean;
   canRunLifecycle: boolean;
   canClaimCrewSlot: boolean;
@@ -374,7 +376,9 @@ export function MatchConsole({
               match.courtName && (
                 <span className="flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5" />
-                  {match.courtName}
+                  {match.courtLocation
+                    ? `${match.courtName} · ${match.courtLocation}`
+                    : match.courtName}
                 </span>
               )
             )}
@@ -418,6 +422,14 @@ export function MatchConsole({
                 ` (3rd to ${settings.tiebreakTargetScore})`}
             </span>
           </div>
+          {match.courtDirections && (
+            <p className="rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground whitespace-pre-line">
+              <span className="font-medium text-foreground/80">
+                Court directions:{" "}
+              </span>
+              {match.courtDirections}
+            </p>
+          )}
           {isRefMember && (
             <p className="text-xs font-medium text-info">
               You&apos;re on the ref crew for this match — check in below, then

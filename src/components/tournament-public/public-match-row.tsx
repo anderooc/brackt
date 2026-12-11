@@ -5,6 +5,7 @@
 
 import Link from "next/link";
 import type { TournamentMatchContract } from "@/lib/api/contracts/tournament";
+import { formatCourtLabel } from "@/lib/tournaments/court-display";
 import { cn } from "@/lib/utils";
 import {
   formatMatchTime,
@@ -28,7 +29,12 @@ export function PublicMatchRow({
     match.scheduledTime
       ? formatMatchTime(match.scheduledTime, match.timeZone)
       : null,
-    match.courtName,
+    match.courtName
+      ? formatCourtLabel({
+          name: match.courtName,
+          location: match.courtLocation,
+        })
+      : null,
     compact ? null : match.phase === "bracket" ? "Bracket" : null,
   ]
     .filter(Boolean)

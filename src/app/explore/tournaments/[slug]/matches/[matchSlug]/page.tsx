@@ -17,6 +17,8 @@ import {
   formatSetLine,
   MATCH_STATUS_LABELS,
 } from "@/lib/tournament-public/format";
+import { Navigation } from "lucide-react";
+import { formatCourtLabel } from "@/lib/tournaments/court-display";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -59,6 +61,9 @@ export default async function ExploreMatchPage({ params }: Props) {
 
   const setLine = formatSetLine(match.sets);
   const isLive = match.status === "in_progress";
+  const courtLabel = match.courtName
+    ? formatCourtLabel({ name: match.courtName, location: match.courtLocation })
+    : null;
 
   return (
     <PublicTournamentLayout shell={shell}>
@@ -66,7 +71,7 @@ export default async function ExploreMatchPage({ params }: Props) {
         <div className="space-y-1">
           <p className="text-sm text-muted-foreground">
             {match.divisionName ?? "Match"}
-            {match.courtName ? ` · ${match.courtName}` : ""}
+            {courtLabel ? ` · ${courtLabel}` : ""}
             {match.scheduledTime
               ? ` · ${formatMatchTime(match.scheduledTime, match.timeZone)}`
               : ""}
@@ -98,6 +103,18 @@ export default async function ExploreMatchPage({ params }: Props) {
             </p>
           ) : null}
         </div>
+
+        {match.courtDirections ? (
+          <div className="flex items-start gap-2 rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2.5 text-sm text-muted-foreground">
+            <Navigation className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-foreground/80">
+                Court directions
+              </p>
+              <p className="whitespace-pre-line">{match.courtDirections}</p>
+            </div>
+          </div>
+        ) : null}
 
         {match.refTeamName ? (
           <p className="text-sm text-muted-foreground">

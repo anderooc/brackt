@@ -137,14 +137,22 @@ export default async function MatchPage({ params }: Props) {
       loadTeam(match.refTeamId),
       match.courtId
         ? db
-            .select({ name: courts.name })
+            .select({
+              name: courts.name,
+              location: courts.location,
+              directions: courts.directions,
+            })
             .from(courts)
             .where(eq(courts.id, match.courtId))
             .limit(1)
         : Promise.resolve([]),
       match.bracketId
         ? db
-            .select({ id: courts.id, name: courts.name })
+            .select({
+              id: courts.id,
+              name: courts.name,
+              location: courts.location,
+            })
             .from(courts)
             .where(eq(courts.tournamentId, tournament.id))
             .orderBy(asc(courts.name), asc(courts.id))
@@ -237,6 +245,8 @@ export default async function MatchPage({ params }: Props) {
           refTeamName: refTeam?.name ?? null,
           courtId: match.courtId,
           courtName: courtRow[0]?.name ?? null,
+          courtLocation: courtRow[0]?.location ?? null,
+          courtDirections: courtRow[0]?.directions ?? null,
           bracketId: match.bracketId,
           sets: matchSets,
         }}
