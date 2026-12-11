@@ -1120,11 +1120,36 @@ export function removeTournamentHostDivision(
 
 export function addTournamentHostCourt(
   slug: string,
-  name: string
+  input:
+    | string
+    | { name: string; location?: string | null; directions?: string | null }
 ): Promise<TournamentHostEntityResultContract> {
+  const body =
+    typeof input === "string"
+      ? { name: input }
+      : {
+          name: input.name,
+          location: input.location ?? null,
+          directions: input.directions ?? null,
+        };
   return apiRequest(tournamentPath(slug, "/host/courts"), {
     method: "POST",
-    body: { name },
+    body,
+  });
+}
+
+export function updateTournamentHostCourt(
+  slug: string,
+  courtId: string,
+  input: { name: string; location?: string | null; directions?: string | null }
+): Promise<TournamentHostSetupResultContract> {
+  return apiRequest(tournamentPath(slug, `/host/courts/${courtId}`), {
+    method: "PATCH",
+    body: {
+      name: input.name,
+      location: input.location ?? null,
+      directions: input.directions ?? null,
+    },
   });
 }
 

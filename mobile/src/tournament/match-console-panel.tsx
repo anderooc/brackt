@@ -20,6 +20,7 @@ import type {
   MatchConsoleContract,
   MatchConsoleRefCrewRole,
 } from "@/lib/api/contracts/match-console";
+import { formatCourtLabel } from "@/lib/tournaments/court-display";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -140,7 +141,12 @@ export function MatchConsolePanel({
 
   const meta = [
     data.scheduledTime ? formatMatchTime(data.scheduledTime) : null,
-    data.courtName,
+    data.courtName
+      ? formatCourtLabel({
+          name: data.courtName,
+          location: data.courtLocation,
+        })
+      : null,
     data.divisionName,
     MATCH_FORMAT_LABELS[data.settings.matchFormat] ?? data.settings.matchFormat,
   ]
@@ -182,6 +188,11 @@ export function MatchConsolePanel({
         {data.refTeamName ? (
           <AppText variant="footnote" tone="muted">
             Reffing: {data.refTeamName}
+          </AppText>
+        ) : null}
+        {data.courtDirections ? (
+          <AppText variant="footnote" tone="muted">
+            Court directions: {data.courtDirections}
           </AppText>
         ) : null}
       </Card>

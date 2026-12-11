@@ -17,6 +17,7 @@
  */
 
 import type { PersonalScheduleMatchContract } from "@/lib/api/contracts/personal-schedule";
+import { formatCourtLabel } from "@/lib/tournaments/court-display";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { formatMatchTime, PERSONAL_SCHEDULE_ROLE_LABELS } from "~/lib/format";
@@ -53,7 +54,11 @@ export function UpNextMatch({
     day: "numeric",
   });
   const time = formatMatchTime(match.scheduledTime);
-  const where = [match.courtName, match.contextLabel].filter(Boolean).join(" · ");
+  const courtLabel = formatCourtLabel({
+    name: match.courtName,
+    location: match.courtLocation,
+  });
+  const where = [courtLabel, match.contextLabel].filter(Boolean).join(" · ");
   const role = PERSONAL_SCHEDULE_ROLE_LABELS[match.role] ?? match.role;
   const live = match.status === "in_progress";
 

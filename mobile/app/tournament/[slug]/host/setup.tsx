@@ -17,6 +17,11 @@
  */
 
 import type { TournamentHostSetupContract } from "@/lib/api/contracts/tournament-host";
+import {
+  distinctCourtLocations,
+  formatCourtLabel,
+  groupCourtsByLocation,
+} from "@/lib/tournaments/court-display";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
@@ -27,6 +32,7 @@ import {
   removeTournamentHostCourt,
   removeTournamentHostDivision,
   setTournamentHostDivisionCourts,
+  updateTournamentHostCourt,
   updateTournamentHostRegistrationAvailability,
 } from "~/api/endpoints";
 import { useSession } from "~/auth/session";
@@ -75,6 +81,12 @@ export default function TournamentHostSetupScreen() {
   const [setup, setSetup] = useState<TournamentHostSetupContract | null>(null);
   const [divisionName, setDivisionName] = useState("");
   const [courtName, setCourtName] = useState("");
+  const [courtLocation, setCourtLocation] = useState("");
+  const [courtDirections, setCourtDirections] = useState("");
+  const [editingCourtId, setEditingCourtId] = useState<string | null>(null);
+  const [editCourtName, setEditCourtName] = useState("");
+  const [editCourtLocation, setEditCourtLocation] = useState("");
+  const [editCourtDirections, setEditCourtDirections] = useState("");
   const [capacityText, setCapacityText] = useState("");
   const [deadline, setDeadline] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -208,13 +220,43 @@ export default function TournamentHostSetupScreen() {
     void runAction(
       "add-court",
       async () => {
-        const result = await addTournamentHostCourt(slug, name);
+        const result = await addTournamentHostCourt(slug, {
+          name,
+          location: courtLocation.trim() || null,
+          directions: courtDirections.trim() || null,
+        });
         setCourtName("");
+        setCourtLocation("");
+        setCourtDirections("");
         return result;
       },
       `${name} added.`
     );
   };
+
+  const saveEditCourt = () => {
+    if (!editingCourtId) return;
+    const name = editCourtName.trim();
+    if (!name) return;
+    const courtId = editingCourtId;
+    void runAction(
+      `edit-court-${courtId}`,
+      async () => {
+        const result = await updateTournamentHostCourt(slug, courtId, {
+          name,
+          location: editCourtLocation.trim() || null,
+          directions: editCourtDirections.trim() || null,
+        });
+        setEditingCourtId(null);
+        return result;
+      },
+      `${name} updated.`
+    );
+  };
+
+  const courtGroups = groupCourtsByLocation(setup.courts);
+  const existingLocations = distinctCourtLocations(setup.courts);
+  const showCourtGroupHeadings = courtGroups.some((g) => g.location !== null);
 
   return (
     <ScreenScroll refreshing={isRefreshing} onRefresh={() => void refresh()}>
@@ -342,7 +384,7 @@ export default function TournamentHostSetupScreen() {
                         return (
                           <Chip
                             key={court.id}
-                            label={court.name}
+                            label={formatCourtLabel(court)}
                             selected={selected}
                             icon={selected ? "checkmark" : undefined}
                             disabled={locked || courtsBusy}
@@ -393,7 +435,10 @@ export default function TournamentHostSetupScreen() {
         ) : null}
       </Section>
 
-      <Section title="Courts">
+      <Section
+        title="Courts"
+        description="Group courts by gym or area and add directions so players and refs can find them."
+      >
         {setup.courts.length === 0 ? (
           <Card>
             <EmptyState
@@ -406,70 +451,187 @@ export default function TournamentHostSetupScreen() {
             />
           </Card>
         ) : (
-          <ListGroup>
-            {setup.courts.map((court) => {
-              const usedBy = court.divisionIds
-                .map((id) => divisionNames.get(id))
-                .filter(Boolean)
-                .join(", ");
-              return (
-                <ListRow
-                  key={court.id}
-                  title={court.name}
-                  subtitle={usedBy ? `Used by ${usedBy}` : "Not assigned to a pool"}
-                  trailing={
-                    !locked ? (
-                      <Button
-                        label="Remove"
-                        variant="destructiveOutline"
-                        size="sm"
-                        accessibilityLabel={`Remove ${court.name}`}
-                        loading={busyKey === `remove-court-${court.id}`}
-                        onPress={() =>
-                          Alert.alert(`Remove ${court.name}?`, "This can't be undone.", [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: "Remove",
-                              style: "destructive",
-                              onPress: () =>
-                                void runAction(
-                                  `remove-court-${court.id}`,
-                                  () => removeTournamentHostCourt(slug, court.id),
-                                  `${court.name} removed.`
-                                ),
-                            },
-                          ])
-                        }
-                      />
-                    ) : null
+          <View style={styles.courtGroups}>
+            {courtGroups.map((group) => (
+              <View key={group.location ?? "__other"} style={styles.courtGroup}>
+                {showCourtGroupHeadings ? (
+                  <AppText variant="footnote" weight="600" tone="muted">
+                    {group.location ?? "Other courts"} ({group.courts.length})
+                  </AppText>
+                ) : null}
+                {group.courts.map((court) => {
+                  const usedBy = court.divisionIds
+                    .map((id) => divisionNames.get(id))
+                    .filter(Boolean)
+                    .join(", ");
+                  const isEditing = editingCourtId === court.id;
+                  if (isEditing && !locked) {
+                    return (
+                      <Card key={court.id}>
+                        <AppText variant="headline">Edit court</AppText>
+                        <FormField label="Court name" colors={colors}>
+                          <FormTextInput
+                            value={editCourtName}
+                            onChangeText={setEditCourtName}
+                            placeholder="Court 1"
+                            colors={colors}
+                            autoCapitalize="words"
+                            accessibilityLabel="Edit court name"
+                          />
+                        </FormField>
+                        <FormField label="Location / gym (optional)" colors={colors}>
+                          <FormTextInput
+                            value={editCourtLocation}
+                            onChangeText={setEditCourtLocation}
+                            placeholder="e.g. Main Gym, Fieldhouse North"
+                            colors={colors}
+                            autoCapitalize="words"
+                            accessibilityLabel="Edit court location"
+                          />
+                        </FormField>
+                        <FormField label="Directions / notes (optional)" colors={colors}>
+                          <FormTextInput
+                            value={editCourtDirections}
+                            onChangeText={setEditCourtDirections}
+                            placeholder="e.g. Enter West doors, upstairs on the left"
+                            colors={colors}
+                            multiline
+                            accessibilityLabel="Edit court directions"
+                          />
+                        </FormField>
+                        <View style={styles.courtActions}>
+                          <Button
+                            label="Save"
+                            size="sm"
+                            loading={busyKey === `edit-court-${court.id}`}
+                            disabled={!editCourtName.trim()}
+                            onPress={saveEditCourt}
+                          />
+                          <Button
+                            label="Cancel"
+                            variant="outline"
+                            size="sm"
+                            onPress={() => setEditingCourtId(null)}
+                          />
+                        </View>
+                      </Card>
+                    );
                   }
-                />
-              );
-            })}
-          </ListGroup>
+                  return (
+                    <Card key={court.id}>
+                      <View style={styles.itemHeader}>
+                        <View style={styles.flex}>
+                          <AppText variant="headline">{court.name}</AppText>
+                          <AppText variant="footnote" tone="muted">
+                            {usedBy ? `Used by ${usedBy}` : "Shared court (any pool)"}
+                          </AppText>
+                        </View>
+                        {!locked ? (
+                          <View style={styles.courtActions}>
+                            <Button
+                              label="Edit"
+                              variant="outline"
+                              size="sm"
+                              accessibilityLabel={`Edit ${court.name}`}
+                              onPress={() => {
+                                setEditingCourtId(court.id);
+                                setEditCourtName(court.name);
+                                setEditCourtLocation(court.location ?? "");
+                                setEditCourtDirections(court.directions ?? "");
+                              }}
+                            />
+                            <Button
+                              label="Remove"
+                              variant="destructiveOutline"
+                              size="sm"
+                              accessibilityLabel={`Remove ${court.name}`}
+                              loading={busyKey === `remove-court-${court.id}`}
+                              onPress={() =>
+                                Alert.alert(`Remove ${court.name}?`, "This can't be undone.", [
+                                  { text: "Cancel", style: "cancel" },
+                                  {
+                                    text: "Remove",
+                                    style: "destructive",
+                                    onPress: () =>
+                                      void runAction(
+                                        `remove-court-${court.id}`,
+                                        () => removeTournamentHostCourt(slug, court.id),
+                                        `${court.name} removed.`
+                                      ),
+                                  },
+                                ])
+                              }
+                            />
+                          </View>
+                        ) : null}
+                      </View>
+                      {court.directions ? (
+                        <AppText variant="footnote" tone="muted">
+                          {court.directions}
+                        </AppText>
+                      ) : null}
+                    </Card>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
         )}
         {!locked ? (
-          <View style={styles.addRow}>
-            <View style={styles.flex}>
+          <Card>
+            <AppText variant="headline">Add court</AppText>
+            <FormField label="Court name" colors={colors}>
               <FormTextInput
                 value={courtName}
                 onChangeText={setCourtName}
-                placeholder="New court name, e.g. Court 1"
+                placeholder="e.g. Court 1"
                 colors={colors}
                 autoCapitalize="words"
                 accessibilityLabel="New court name"
               />
-            </View>
+            </FormField>
+            <FormField label="Location / gym (optional)" colors={colors}>
+              <FormTextInput
+                value={courtLocation}
+                onChangeText={setCourtLocation}
+                placeholder="e.g. Main Gym, Fieldhouse North"
+                colors={colors}
+                autoCapitalize="words"
+                accessibilityLabel="New court location"
+              />
+            </FormField>
+            {existingLocations.length > 0 ? (
+              <ChipRow>
+                {existingLocations.map((loc) => (
+                  <Chip
+                    key={loc}
+                    label={loc}
+                    selected={courtLocation.trim().toLowerCase() === loc.toLowerCase()}
+                    onPress={() => setCourtLocation(loc)}
+                  />
+                ))}
+              </ChipRow>
+            ) : null}
+            <FormField label="Directions / notes (optional)" colors={colors}>
+              <FormTextInput
+                value={courtDirections}
+                onChangeText={setCourtDirections}
+                placeholder="e.g. Enter West doors, upstairs on the left"
+                colors={colors}
+                multiline
+                accessibilityLabel="New court directions"
+              />
+            </FormField>
             <Button
-              label="Add"
+              label="Add court"
               icon="add"
-              variant="outline"
               onPress={addCourt}
               loading={busyKey === "add-court"}
               disabled={!courtName.trim()}
+              fullWidth
               accessibilityLabel="Add court"
             />
-          </View>
+          </Card>
         ) : null}
       </Section>
     </ScreenScroll>
@@ -485,5 +647,8 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   courtPicker: { gap: space.sm },
+  courtGroups: { gap: space.lg },
+  courtGroup: { gap: space.sm },
+  courtActions: { flexDirection: "row", alignItems: "center", gap: space.xs },
   addRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

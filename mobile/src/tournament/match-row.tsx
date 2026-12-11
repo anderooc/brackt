@@ -17,6 +17,7 @@
  */
 
 import type { TournamentMatchContract } from "@/lib/api/contracts/tournament";
+import { formatCourtLabel } from "@/lib/tournaments/court-display";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   formatMatchTime,
@@ -43,7 +44,12 @@ export function MatchRow({
   const live = match.status === "in_progress";
   const meta = [
     match.scheduledTime ? formatMatchTime(match.scheduledTime) : null,
-    match.courtName,
+    match.courtName
+      ? formatCourtLabel({
+          name: match.courtName,
+          location: match.courtLocation,
+        })
+      : null,
     compact ? null : match.phase === "bracket" ? "Bracket" : null,
   ]
     .filter(Boolean)

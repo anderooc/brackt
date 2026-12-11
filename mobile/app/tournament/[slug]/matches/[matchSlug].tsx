@@ -17,6 +17,7 @@
  */
 
 import type { TournamentMatchDetailContract } from "@/lib/api/contracts/tournament";
+import { formatCourtLabel } from "@/lib/tournaments/court-display";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -178,7 +179,24 @@ export default function MatchDetailScreen() {
             <ListRow icon="time-outline" iconTone="secondary" title={formatMatchTime(data.scheduledTime)} subtitle="Start time" />
           ) : null}
           {data.courtName ? (
-            <ListRow icon="location-outline" iconTone="secondary" title={data.courtName} subtitle="Court" />
+            <ListRow
+              icon="location-outline"
+              iconTone="secondary"
+              title={formatCourtLabel({
+                name: data.courtName,
+                location: data.courtLocation,
+              })}
+              subtitle="Court"
+            />
+          ) : null}
+          {data.courtDirections ? (
+            <ListRow
+              icon="navigate-outline"
+              iconTone="secondary"
+              title={data.courtDirections}
+              subtitle="Court directions"
+              numberOfLines={4}
+            />
           ) : null}
           <ListRow
             icon={data.phase === "bracket" ? "git-network-outline" : "grid-outline"}
