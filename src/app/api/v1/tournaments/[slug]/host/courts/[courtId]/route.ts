@@ -17,13 +17,40 @@
  */
 
 import { requireViewer } from "@/lib/api/auth";
+import { badRequest } from "@/lib/api/errors";
 import { apiHandler } from "@/lib/api/handler";
-import { removeTournamentHostCourt } from "@/lib/api/queries/tournament-host";
+import {
+  removeTournamentHostCourt,
+  updateTournamentHostCourt,
+} from "@/lib/api/queries/tournament-host";
 import { jsonSuccess } from "@/lib/api/response";
 
 interface RouteContext {
   params: Promise<{ slug: string; courtId: string }>;
 }
+
+export const PATCH = apiHandler(async (request: Request, context: RouteContext) => {
+  const { user } = await requireViewer(request);
+  const { slug, courtId } = await context.params;
+  const body = (await request.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  if (!body || typeof body.name !== "string") {
+    throw badRequest("Court name is required.");
+  }
+  const location =
+    typeof body.location === "string" ? body.location : null;
+  const directions =
+    typeof body.directions === "string" ? body.directions : null;
+  return jsonSuccess(
+    await updateTournamentHostCourt(slug, user, courtId, {
+      name: body.name,
+      location,
+      directions,
+    })
+  );
+});
 
 export const DELETE = apiHandler(async (request: Request, context: RouteContext) => {
   const { user } = await requireViewer(request);

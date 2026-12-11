@@ -116,6 +116,14 @@ export interface TournamentMatchSetContract {
   teamBScore: number;
 }
 
+export interface TournamentCourtDirectoryContract {
+  id: string;
+  name: string;
+  location: string | null;
+  directions: string | null;
+  divisionNames: string[];
+}
+
 export interface TournamentMatchContract {
   slug: string;
   status: PublicMatchStatus;
@@ -124,6 +132,7 @@ export interface TournamentMatchContract {
   /** IANA zone of the event, for rendering `scheduledTime`. */
   timeZone: string;
   courtName: string | null;
+  courtLocation?: string | null;
   divisionName: string | null;
   teamA: TournamentMatchTeamContract | null;
   teamB: TournamentMatchTeamContract | null;
@@ -138,6 +147,7 @@ export interface TournamentMatchListContract {
 export interface TournamentMatchDetailContract extends TournamentMatchContract {
   tournamentName: string;
   refTeamName: string | null;
+  courtDirections?: string | null;
 }
 
 export interface PoolStandingContract {

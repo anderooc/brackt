@@ -158,6 +158,8 @@ export async function duplicateTournamentAsDraftWithDb(
         .values({
           tournamentId: created.id,
           name: court.name,
+          location: court.location,
+          directions: court.directions,
         })
         .returning({ id: courts.id });
       courtIdMap.set(court.id, inserted.id);

@@ -71,9 +71,16 @@ export type PacketPoolSeeding = {
   teams: PacketPoolSeedRow[];
 };
 
+export type PacketCourtRow = {
+  name: string;
+  location: string | null;
+  directions: string | null;
+};
+
 export type PacketPoolScheduleRow = {
   scheduledTime: Date;
   courtName: string | null;
+  courtLocation: string | null;
   poolName: string;
   roundNumber: number;
   matchupLabel: string;
@@ -82,6 +89,7 @@ export type PacketPoolScheduleRow = {
 export type PacketBracketScheduleRow = {
   scheduledTime: Date;
   courtName: string | null;
+  courtLocation: string | null;
   roundLabel: string;
   teamAName: string;
   teamBName: string;
@@ -97,6 +105,7 @@ export type PacketData = {
   dateDisplay: string;
   location: string;
   address: string | null;
+  courts: PacketCourtRow[];
   description: string | null;
   packetNotes: string | null;
   paymentInstructions: string | null;
@@ -286,13 +295,6 @@ export async function gatherPacketData(
       ].filter((id): id is string => Boolean(id))
     ),
   ];
-  const courtIds = [
-    ...new Set(
-      scheduledMatchRows
-        .map((m) => m.courtId)
-        .filter((id): id is string => Boolean(id))
-    ),
-  ];
   const bracketIds = [
     ...new Set(
       scheduledMatchRows
@@ -309,12 +311,16 @@ export async function gatherPacketData(
             .from(teams)
             .where(inArray(teams.id, teamIds))
         : Promise.resolve([]),
-      courtIds.length
-        ? db
-            .select({ id: courts.id, name: courts.name })
-            .from(courts)
-            .where(inArray(courts.id, courtIds))
-        : Promise.resolve([]),
+      db
+        .select({
+          id: courts.id,
+          name: courts.name,
+          location: courts.location,
+          directions: courts.directions,
+        })
+        .from(courts)
+        .where(eq(courts.tournamentId, tournamentId))
+        .orderBy(asc(courts.name), asc(courts.id)),
       bracketIds.length
         ? db
             .select({
@@ -342,7 +348,7 @@ export async function gatherPacketData(
     ]);
 
   const teamNameById = new Map(teamRows.map((t) => [t.id, t.name]));
-  const courtNameById = new Map(courtRows.map((c) => [c.id, c.name]));
+  const courtById = new Map(courtRows.map((c) => [c.id, c]));
   const poolNameById = new Map(allPoolRows.map((p) => [p.id, p.name]));
   const bracketNameById = new Map(
     bracketRows.map((b) => [b.id, bracketDisplayName(b)])
@@ -436,9 +442,11 @@ export async function gatherPacketData(
               m.teamAId ? (teamNameById.get(m.teamAId) ?? "TBD") : "TBD"
             } vs ${m.teamBId ? (teamNameById.get(m.teamBId) ?? "TBD") : "TBD"}`;
 
+      const poolCourt = m.courtId ? courtById.get(m.courtId) : undefined;
       poolSchedule.push({
         scheduledTime: m.scheduledTime,
-        courtName: m.courtId ? (courtNameById.get(m.courtId) ?? null) : null,
+        courtName: poolCourt?.name ?? null,
+        courtLocation: poolCourt?.location ?? null,
         poolName,
         roundNumber,
         matchupLabel,
@@ -453,9 +461,11 @@ export async function gatherPacketData(
       roundLabel = `${bracketName} · ${bracketRoundLabel(m.bracketRound, maxRound)}`;
     }
 
+    const bracketCourt = m.courtId ? courtById.get(m.courtId) : undefined;
     bracketSchedule.push({
       scheduledTime: m.scheduledTime,
-      courtName: m.courtId ? (courtNameById.get(m.courtId) ?? null) : null,
+      courtName: bracketCourt?.name ?? null,
+      courtLocation: bracketCourt?.location ?? null,
       roundLabel,
       teamAName: m.teamAId ? (teamNameById.get(m.teamAId) ?? "TBD") : "TBD",
       teamBName: m.teamBId ? (teamNameById.get(m.teamBId) ?? "TBD") : "TBD",
@@ -481,6 +491,11 @@ export async function gatherPacketData(
     dateDisplay: formatTournamentDateDisplay(tournament.date),
     location: tournament.location,
     address: tournament.address,
+    courts: courtRows.map((c) => ({
+      name: c.name,
+      location: c.location ?? null,
+      directions: c.directions ?? null,
+    })),
     description: tournament.description,
     packetNotes: tournament.packetNotes,
     paymentInstructions: paymentInstructionsText(

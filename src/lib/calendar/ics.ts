@@ -136,7 +136,12 @@ export function personalScheduleMatchToIcsEvent(
     `Role: ${role}`,
     match.myTeamName ? `Your team: ${match.myTeamName}` : null,
     match.refTeamName ? `Ref: ${match.refTeamName}` : null,
+    match.courtDirections ? `Court directions: ${match.courtDirections}` : null,
   ].filter(Boolean);
+
+  const location = match.courtLocation
+    ? `${match.courtName} · ${match.courtLocation}`
+    : match.courtName;
 
   return {
     uid: `match-${match.id}@brackt.app`,
@@ -144,7 +149,7 @@ export function personalScheduleMatchToIcsEvent(
     end,
     summary,
     description: descriptionParts.join("\n"),
-    location: match.courtName,
+    location,
     url: `${baseUrl}/tournaments/${match.tournamentSlug}/matches/${match.matchSlug}`,
     stamp: options?.stamp,
   };

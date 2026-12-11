@@ -179,7 +179,12 @@ async function buildScheduleContract(
   const [divisionPlayData, courtRows, canSchedule] = await Promise.all([
     getDivisionPlayData(tournament.id, { forOrganizer: true }),
     db
-      .select({ id: courts.id, name: courts.name })
+      .select({
+        id: courts.id,
+        name: courts.name,
+        location: courts.location,
+        directions: courts.directions,
+      })
       .from(courts)
       .where(eq(courts.tournamentId, tournament.id)),
     canScheduleMatches(tournament, user),
@@ -197,13 +202,18 @@ async function buildScheduleContract(
           .from(matches)
           .where(inArray(matches.id, matchIds));
   const slugById = new Map(slugRows.map((row) => [row.id, row.slug]));
-  const courtNameById = new Map(courtRows.map((row) => [row.id, row.name]));
+  const courtById = new Map(courtRows.map((row) => [row.id, row]));
   const assignmentMeta = buildMatchAssignmentMeta(divisionPlayData);
 
   return {
     date: tournament.date,
     canSchedule,
-    courts: courtRows,
+    courts: courtRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      location: row.location ?? null,
+      directions: row.directions ?? null,
+    })),
     groups: groups.map((group) => {
       const playable = group.matches.filter((match) => !match.isBye);
       return {
@@ -214,6 +224,7 @@ async function buildScheduleContract(
         totalCount: playable.length,
         matches: group.matches.map((match) => {
           const assignment = assignmentMeta.get(match.id);
+          const court = match.courtId ? courtById.get(match.courtId) : undefined;
           return {
             id: match.id,
             slug: slugById.get(match.id) ?? match.id,
@@ -221,9 +232,8 @@ async function buildScheduleContract(
             status: match.status,
             scheduledTime: match.scheduledTime,
             courtId: match.courtId,
-            courtName: match.courtId
-              ? (courtNameById.get(match.courtId) ?? null)
-              : null,
+            courtName: court?.name ?? null,
+            courtLocation: court?.location ?? null,
             teamAName: match.teamAName,
             teamBName: match.teamBName,
             label: matchupLabel(match.teamAName, match.teamBName),

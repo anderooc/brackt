@@ -30,6 +30,7 @@ import {
 } from "@/lib/db/schema";
 import { isTournamentArchived } from "@/lib/tournament-status";
 import { ensureDivisionBracketSkeleton } from "@/lib/tournaments/bracket-structure";
+import { validateCourtInput } from "@/lib/tournaments/court-display";
 import { ensureDivisionAutoPool } from "@/lib/tournaments/division-pools";
 import { loadLockedTournamentForOrganizer } from "@/lib/tournaments/locked-tournament-authorization";
 import { getTournamentPlaySignals } from "@/lib/tournaments/match-query";
@@ -280,7 +281,12 @@ async function loadSetupContract(
     await Promise.all([
       loadDivisionRows(tournament.id),
       db
-        .select({ id: courts.id, name: courts.name })
+        .select({
+          id: courts.id,
+          name: courts.name,
+          location: courts.location,
+          directions: courts.directions,
+        })
         .from(courts)
         .where(eq(courts.tournamentId, tournament.id)),
       db
@@ -325,6 +331,8 @@ async function loadSetupContract(
     courts: courtRows.map((court) => ({
       id: court.id,
       name: court.name,
+      location: court.location ?? null,
+      directions: court.directions ?? null,
       divisionIds: divisionsByCourt.get(court.id) ?? [],
     })),
   };
@@ -564,18 +572,28 @@ export async function removeTournamentHostDivision(
 export async function addTournamentHostCourt(
   slug: string,
   user: AppUser,
-  name: string
+  input:
+    | string
+    | { name: string; location?: string | null; directions?: string | null }
 ): Promise<TournamentHostEntityResultContract> {
   const tournament = await requireHostTournament(slug, user);
   if (!(await canEditTournamentSetup(tournament, user))) {
     throw badRequest("Courts cannot be edited in the current tournament stage.");
   }
 
-  const trimmed = name.trim();
-  if (!trimmed) throw badRequest("Court name is required.");
+  const normalized = validateCourtInput(
+    typeof input === "string" ? { name: input } : input
+  );
+  if (!normalized.ok) throw badRequest(normalized.error);
 
   const contentError = await flagBlockedContent(user.id, [
-    { area: "court.name", text: trimmed },
+    { area: "court.name", text: normalized.name },
+    ...(normalized.location
+      ? [{ area: "court.location", text: normalized.location }]
+      : []),
+    ...(normalized.directions
+      ? [{ area: "court.directions", text: normalized.directions }]
+      : []),
   ]);
   if (contentError) throw badRequest(contentError);
 
@@ -585,7 +603,8 @@ export async function addTournamentHostCourt(
     .where(eq(courts.tournamentId, tournament.id));
   if (
     existingCourts.some(
-      (court) => court.name.trim().toLowerCase() === trimmed.toLowerCase()
+      (court) =>
+        court.name.trim().toLowerCase() === normalized.name.toLowerCase()
     )
   ) {
     throw badRequest("A court with this name already exists.");
@@ -593,7 +612,12 @@ export async function addTournamentHostCourt(
 
   const [inserted] = await db
     .insert(courts)
-    .values({ tournamentId: tournament.id, name: trimmed })
+    .values({
+      tournamentId: tournament.id,
+      name: normalized.name,
+      location: normalized.location,
+      directions: normalized.directions,
+    })
     .returning({ id: courts.id });
 
   if (!inserted) throw badRequest("Could not create court.");
@@ -602,6 +626,68 @@ export async function addTournamentHostCourt(
   return {
     success: true,
     id: inserted.id,
+    setup: await loadSetupContract(refreshed, user),
+  };
+}
+
+export async function updateTournamentHostCourt(
+  slug: string,
+  user: AppUser,
+  courtId: string,
+  input: { name: string; location?: string | null; directions?: string | null }
+): Promise<TournamentHostSetupResultContract> {
+  const tournament = await requireHostTournament(slug, user);
+  if (!(await canEditTournamentSetup(tournament, user))) {
+    throw badRequest("Courts cannot be edited in the current tournament stage.");
+  }
+
+  const [court] = await db
+    .select({ id: courts.id })
+    .from(courts)
+    .where(and(eq(courts.id, courtId), eq(courts.tournamentId, tournament.id)))
+    .limit(1);
+  if (!court) throw notFound("Court not found.");
+
+  const normalized = validateCourtInput(input);
+  if (!normalized.ok) throw badRequest(normalized.error);
+
+  const contentError = await flagBlockedContent(user.id, [
+    { area: "court.name", text: normalized.name },
+    ...(normalized.location
+      ? [{ area: "court.location", text: normalized.location }]
+      : []),
+    ...(normalized.directions
+      ? [{ area: "court.directions", text: normalized.directions }]
+      : []),
+  ]);
+  if (contentError) throw badRequest(contentError);
+
+  const existingCourts = await db
+    .select({ id: courts.id, name: courts.name })
+    .from(courts)
+    .where(eq(courts.tournamentId, tournament.id));
+  if (
+    existingCourts.some(
+      (existing) =>
+        existing.id !== courtId &&
+        existing.name.trim().toLowerCase() === normalized.name.toLowerCase()
+    )
+  ) {
+    throw badRequest("A court with this name already exists.");
+  }
+
+  await db
+    .update(courts)
+    .set({
+      name: normalized.name,
+      location: normalized.location,
+      directions: normalized.directions,
+    })
+    .where(and(eq(courts.id, courtId), eq(courts.tournamentId, tournament.id)));
+
+  const refreshed = await requireHostTournament(slug, user);
+  return {
+    success: true,
     setup: await loadSetupContract(refreshed, user),
   };
 }

@@ -72,6 +72,8 @@ export interface TournamentHostDivisionContract {
 export interface TournamentHostCourtContract {
   id: string;
   name: string;
+  location: string | null;
+  directions: string | null;
   divisionIds: string[];
 }
 
@@ -263,6 +265,7 @@ export interface TournamentHostScheduleMatchContract {
   scheduledTime: string | null;
   courtId: string | null;
   courtName: string | null;
+  courtLocation?: string | null;
   teamAName: string | null;
   teamBName: string | null;
   label: string;
@@ -285,7 +288,12 @@ export interface TournamentHostScheduleGroupContract {
 export interface TournamentHostScheduleContract {
   date: string;
   canSchedule: boolean;
-  courts: { id: string; name: string }[];
+  courts: {
+    id: string;
+    name: string;
+    location: string | null;
+    directions: string | null;
+  }[];
   groups: TournamentHostScheduleGroupContract[];
 }
 

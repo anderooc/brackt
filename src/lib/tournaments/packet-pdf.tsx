@@ -34,6 +34,10 @@ import {
   formatPacketTime,
 } from "@/lib/tournaments/packet-data";
 import { BracketStructurePages } from "@/lib/tournaments/packet-bracket-pdf";
+import {
+  formatCourtLabel,
+  groupCourtsByLocation,
+} from "@/lib/tournaments/court-display";
 
 const INK = "#1E293B";
 const MUTED = "#64748B";
@@ -219,10 +223,10 @@ const S = StyleSheet.create({
   },
   colSeed: { width: "12%" },
   colTeam: { width: "88%" },
-  colTime: { width: "14%" },
-  colCourt: { width: "12%" },
-  colRound: { width: "16%" },
-  colMatch: { width: "58%" },
+  colTime: { width: "13%" },
+  colCourt: { width: "20%" },
+  colRound: { width: "15%" },
+  colMatch: { width: "52%" },
   emptyState: {
     fontSize: 9.5,
     color: MUTED,
@@ -438,7 +442,14 @@ function PoolScheduleTable({
                   ? formatPacketTime(row.scheduledTime, timeZone)
                   : ""}
               </Text>
-              <Text style={S.colCourt}>{row.courtName ?? "—"}</Text>
+              <Text style={S.colCourt}>
+                {row.courtName
+                  ? formatCourtLabel({
+                      name: row.courtName,
+                      location: row.courtLocation,
+                    })
+                  : "—"}
+              </Text>
               <Text style={S.colRound}>
                 {row.roundNumber > 0 ? `Round ${row.roundNumber}` : "—"}
               </Text>
@@ -476,7 +487,14 @@ function BracketScheduleTable({
           <Text style={S.colTime}>
             {formatPacketTime(row.scheduledTime, timeZone)}
           </Text>
-          <Text style={S.colCourt}>{row.courtName ?? "—"}</Text>
+          <Text style={S.colCourt}>
+            {row.courtName
+              ? formatCourtLabel({
+                  name: row.courtName,
+                  location: row.courtLocation,
+                })
+              : "—"}
+          </Text>
           <Text style={S.colRound}>{row.roundLabel}</Text>
           <Text style={S.colMatch}>
             {row.teamAName} vs {row.teamBName}
@@ -548,6 +566,62 @@ function ScheduleSection({ data }: { data: PacketData }) {
   );
 }
 
+function CourtsSection({ data }: { data: PacketData }) {
+  const hasDetails = data.courts.some(
+    (c) => Boolean(c.location) || Boolean(c.directions)
+  );
+  if (data.courts.length === 0 || !hasDetails) return null;
+
+  const groups = groupCourtsByLocation(data.courts);
+  const showGroupHeadings = groups.some((g) => g.location !== null);
+
+  return (
+    <Section title="Courts & directions" accent={data.accentColor}>
+      <View style={{ gap: 8 }}>
+        {groups.map((group) => (
+          <View key={group.location ?? "__other"} style={{ gap: 4 }}>
+            {showGroupHeadings ? (
+              <Text
+                style={{
+                  fontSize: 9,
+                  fontFamily: "Helvetica-Bold",
+                  color: MUTED,
+                  textTransform: "uppercase",
+                  letterSpacing: 0.4,
+                }}
+              >
+                {group.location ?? "Other courts"}
+              </Text>
+            ) : null}
+            {group.courts.map((court) => (
+              <View
+                key={court.name}
+                style={{
+                  paddingVertical: 5,
+                  paddingHorizontal: 8,
+                  backgroundColor: SURFACE,
+                  borderRadius: 4,
+                  borderWidth: 0.5,
+                  borderColor: BORDER,
+                }}
+              >
+                <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: INK }}>
+                  {court.name}
+                </Text>
+                {court.directions ? (
+                  <Text style={{ fontSize: 8.5, color: MUTED, marginTop: 2, lineHeight: 1.35 }}>
+                    {court.directions}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+    </Section>
+  );
+}
+
 export function TournamentPacketDocument({ data }: { data: PacketData }) {
   const accent = data.accentColor;
 
@@ -583,6 +657,7 @@ export function TournamentPacketDocument({ data }: { data: PacketData }) {
 
         <View style={S.body}>
           <LocationSection data={data} />
+          <CourtsSection data={data} />
 
           {data.description ? (
             <Section title="Event overview" accent={accent}>

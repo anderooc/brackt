@@ -101,7 +101,11 @@ export async function loadMatchConsoleForViewer(
       loadTeam(match.refTeamId),
       match.courtId
         ? db
-            .select({ name: courts.name })
+            .select({
+              name: courts.name,
+              location: courts.location,
+              directions: courts.directions,
+            })
             .from(courts)
             .where(eq(courts.id, match.courtId))
             .limit(1)
@@ -179,6 +183,8 @@ export async function loadMatchConsoleForViewer(
     warmupStartedAt: match.warmupStartedAt?.toISOString() ?? null,
     startedAt: match.startedAt?.toISOString() ?? null,
     courtName: courtRow[0]?.name ?? null,
+    courtLocation: courtRow[0]?.location ?? null,
+    courtDirections: courtRow[0]?.directions ?? null,
     divisionName: divisionRow[0]?.name ?? null,
     refTeamName: refTeam?.name ?? null,
     phase: match.poolId ? "pool" : "bracket",

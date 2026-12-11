@@ -36,6 +36,8 @@ export interface PersonalScheduleMatchContract {
   teamAName: string;
   teamBName: string;
   courtName: string;
+  courtLocation: string | null;
+  courtDirections: string | null;
   refTeamName: string | null;
   contextLabel: string;
   gender: TeamGender;

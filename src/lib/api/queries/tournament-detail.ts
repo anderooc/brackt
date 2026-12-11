@@ -21,6 +21,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import {
   brackets,
+  courtDivisions,
   courts,
   divisions,
   matches,
@@ -37,6 +38,7 @@ import type { PublicTournamentListItem } from "@/lib/tournaments/public-list-pro
 import type {
   PublicMatchPhase,
   PublicMatchStatus,
+  TournamentCourtDirectoryContract,
   TournamentDivisionContract,
   TournamentMatchContract,
   TournamentMatchDetailContract,
@@ -190,6 +192,7 @@ export async function loadPublicTournamentMatches(
       scheduledTime: matches.scheduledTime,
       timeZone: tournaments.timeZone,
       courtName: courts.name,
+      courtLocation: courts.location,
       teamASlug: teamA.slug,
       teamAName: teamA.name,
       teamBSlug: teamB.slug,
@@ -255,6 +258,7 @@ export async function loadPublicTournamentMatches(
         scheduledTime: row.scheduledTime?.toISOString() ?? null,
         timeZone: row.timeZone,
         courtName: row.courtName,
+        courtLocation: row.courtLocation ?? null,
         divisionName: row.poolDivisionName ?? row.bracketDivisionName,
         teamA:
           row.teamASlug && row.teamAName
@@ -300,6 +304,8 @@ export async function loadPublicTournamentMatch(
       scheduledTime: matches.scheduledTime,
       timeZone: tournaments.timeZone,
       courtName: courts.name,
+      courtLocation: courts.location,
+      courtDirections: courts.directions,
       teamASlug: teamA.slug,
       teamAName: teamA.name,
       teamBSlug: teamB.slug,
@@ -350,6 +356,8 @@ export async function loadPublicTournamentMatch(
     scheduledTime: row.scheduledTime?.toISOString() ?? null,
     timeZone: row.timeZone,
     courtName: row.courtName,
+    courtLocation: row.courtLocation ?? null,
+    courtDirections: row.courtDirections ?? null,
     divisionName: row.poolDivisionName ?? row.bracketDivisionName,
     teamA:
       row.teamASlug && row.teamAName
@@ -364,4 +372,45 @@ export async function loadPublicTournamentMatch(
     tournamentName,
     refTeamName: row.refTeamName,
   };
+}
+
+export async function loadPublicTournamentCourts(
+  tournamentId: string
+): Promise<TournamentCourtDirectoryContract[]> {
+  const rows = await db
+    .select({
+      courtId: courts.id,
+      courtName: courts.name,
+      courtLocation: courts.location,
+      courtDirections: courts.directions,
+      divisionName: divisions.name,
+    })
+    .from(courts)
+    .leftJoin(courtDivisions, eq(courtDivisions.courtId, courts.id))
+    .leftJoin(divisions, eq(courtDivisions.divisionId, divisions.id))
+    .where(eq(courts.tournamentId, tournamentId))
+    .orderBy(asc(courts.name), asc(courts.id));
+
+  const map = new Map<string, TournamentCourtDirectoryContract>();
+  for (const row of rows) {
+    let entry = map.get(row.courtId);
+    if (!entry) {
+      entry = {
+        id: row.courtId,
+        name: row.courtName,
+        location: row.courtLocation ?? null,
+        directions: row.courtDirections ?? null,
+        divisionNames: [],
+      };
+      map.set(row.courtId, entry);
+    }
+    if (row.divisionName && !entry.divisionNames.includes(row.divisionName)) {
+      entry.divisionNames.push(row.divisionName);
+    }
+  }
+
+  return [...map.values()].map((entry) => ({
+    ...entry,
+    divisionNames: entry.divisionNames.slice().sort((a, b) => a.localeCompare(b)),
+  }));
 }

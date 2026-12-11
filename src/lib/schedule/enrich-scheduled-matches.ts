@@ -39,6 +39,8 @@ export type EnrichedScheduledMatch = ScheduledMatchRow & {
   teamAName: string;
   teamBName: string;
   courtName: string;
+  courtLocation: string | null;
+  courtDirections: string | null;
   refTeamName: string | null;
   contextLabel: string;
   warmupStart: Date | null;
@@ -78,7 +80,12 @@ export async function enrichScheduledMatches(
         : Promise.resolve([]),
       courtIds.size > 0
         ? db
-            .select({ id: courts.id, name: courts.name })
+            .select({
+              id: courts.id,
+              name: courts.name,
+              location: courts.location,
+              directions: courts.directions,
+            })
             .from(courts)
             .where(inArray(courts.id, [...courtIds]))
         : Promise.resolve([]),
@@ -116,7 +123,7 @@ export async function enrichScheduledMatches(
     ]);
 
   const teamNameById = new Map(teamRows.map((row) => [row.id, row.name]));
-  const courtNameById = new Map(courtRows.map((row) => [row.id, row.name]));
+  const courtById = new Map(courtRows.map((row) => [row.id, row]));
   const poolById = new Map(poolRows.map((row) => [row.id, row]));
   const bracketWarmupById = new Map(
     bracketRows.map((row) => [row.id, row.warmupFormat])
@@ -153,12 +160,15 @@ export async function enrichScheduledMatches(
       );
     }
 
+    const court = match.courtId ? courtById.get(match.courtId) : undefined;
+
     return {
       ...match,
       teamAName: (match.teamAId && teamNameById.get(match.teamAId)) || "TBD",
       teamBName: (match.teamBId && teamNameById.get(match.teamBId)) || "TBD",
-      courtName:
-        (match.courtId && courtNameById.get(match.courtId)) || "Unassigned",
+      courtName: court?.name || "Unassigned",
+      courtLocation: court?.location ?? null,
+      courtDirections: court?.directions ?? null,
       refTeamName:
         (match.refTeamId && teamNameById.get(match.refTeamId)) ?? null,
       contextLabel,

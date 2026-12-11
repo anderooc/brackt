@@ -29,6 +29,7 @@ export interface GlobalScheduleMatchContract {
   teamAName: string;
   teamBName: string;
   courtName: string;
+  courtLocation: string | null;
   refTeamName: string | null;
   contextLabel: string;
   gender: TeamGender;

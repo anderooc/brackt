@@ -36,5 +36,15 @@ export const POST = apiHandler(async (request: Request, context: RouteContext) =
   if (!body || typeof body.name !== "string") {
     throw badRequest("Court name is required.");
   }
-  return jsonSuccess(await addTournamentHostCourt(slug, user, body.name));
+  const location =
+    typeof body.location === "string" ? body.location : null;
+  const directions =
+    typeof body.directions === "string" ? body.directions : null;
+  return jsonSuccess(
+    await addTournamentHostCourt(slug, user, {
+      name: body.name,
+      location,
+      directions,
+    })
+  );
 });

@@ -1106,6 +1106,8 @@ export const courts = pgTable("courts", {
     .references(() => tournaments.id, { onDelete: "cascade" })
     .notNull(),
   name: text("name").notNull(),
+  location: text("location"),
+  directions: text("directions"),
 });
 
 /** Many-to-many: a court may serve multiple divisions; courts with no rows here are shared for scheduling */

@@ -100,6 +100,8 @@ export interface MatchConsoleContract {
   warmupStartedAt: string | null;
   startedAt: string | null;
   courtName: string | null;
+  courtLocation: string | null;
+  courtDirections: string | null;
   divisionName: string | null;
   refTeamName: string | null;
   phase: "pool" | "bracket";

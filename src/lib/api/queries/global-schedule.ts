@@ -94,6 +94,7 @@ export async function loadGlobalScheduleForViewer(
         teamAName: match.teamAName,
         teamBName: match.teamBName,
         courtName: match.courtName,
+        courtLocation: match.courtLocation,
         refTeamName: match.refTeamName,
         contextLabel: match.contextLabel,
         gender: match.gender,
