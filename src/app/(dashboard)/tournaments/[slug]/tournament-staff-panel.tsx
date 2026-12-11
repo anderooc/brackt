@@ -167,7 +167,7 @@ export function TournamentStaffPanel({
       {canManage ? (
         <form
           onSubmit={(e) => void handleAdd(e)}
-          className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-[1fr_8.5rem_auto]"
+          className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-[1fr_14rem_auto]"
         >
           <div className="space-y-1.5">
             <Label htmlFor="staff-email">Email</Label>
@@ -198,9 +198,13 @@ export function TournamentStaffPanel({
                   }
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent
+                align="start"
+                alignItemWithTrigger={false}
+                className="w-auto min-w-(--anchor-width)"
+              >
                 <SelectItem value="co_host">Co-host (full access)</SelectItem>
-                <SelectItem value="staff">Staff (score & check-in)</SelectItem>
+                <SelectItem value="staff">Staff (score &amp; check-in)</SelectItem>
               </SelectContent>
             </Select>
           </div>
