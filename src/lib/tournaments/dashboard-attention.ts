@@ -71,7 +71,7 @@ export type AttentionInputs = {
   latestWaiverByTournament: Map<string, string>;
   /** Completions on any waiver version for the viewer and captained rosters. */
   completions: Array<{ waiverId: string; userId: string }>;
-  /** teamId → roster user ids, for teams the viewer captains. */
+  /** `${tournamentId}:${teamId}` → event roster user ids, for captained teams. */
   rosterByTeam: Map<string, string[]>;
 };
 
@@ -208,7 +208,8 @@ export function collectAttentionItems(inputs: AttentionInputs): AttentionItem[] 
     }
 
     if (reg.isCaptain) {
-      const roster = inputs.rosterByTeam.get(reg.teamId) ?? [];
+      const roster =
+        inputs.rosterByTeam.get(`${reg.tournament.id}:${reg.teamId}`) ?? [];
       const missing = roster.filter(
         (userId) => userId !== inputs.userId && !hasSigned(waiverId, userId)
       ).length;

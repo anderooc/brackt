@@ -18,7 +18,8 @@
 
 import { db } from "@/lib/db";
 import {
-  teamMembers,
+  registrations,
+  tournamentRosterMembers,
   tournamentWaivers,
   users,
   waiverCompletions,
@@ -60,6 +61,56 @@ export async function getLatestTournamentWaiver(tournamentId: string) {
   return row ?? null;
 }
 
+async function loadEventRosterForTeam(tournamentId: string, teamId: string) {
+  return db
+    .select({
+      userId: tournamentRosterMembers.userId,
+      role: tournamentRosterMembers.role,
+      fullName: users.fullName,
+    })
+    .from(tournamentRosterMembers)
+    .innerJoin(users, eq(tournamentRosterMembers.userId, users.id))
+    .innerJoin(
+      registrations,
+      eq(tournamentRosterMembers.registrationId, registrations.id)
+    )
+    .where(
+      and(
+        eq(tournamentRosterMembers.tournamentId, tournamentId),
+        eq(tournamentRosterMembers.teamId, teamId),
+        eq(registrations.tournamentId, tournamentId),
+        eq(registrations.teamId, teamId)
+      )
+    )
+    .orderBy(asc(users.fullName));
+}
+
+async function loadEventRostersForTeams(tournamentId: string, teamIds: string[]) {
+  if (teamIds.length === 0) return [];
+  return db
+    .select({
+      teamId: tournamentRosterMembers.teamId,
+      userId: tournamentRosterMembers.userId,
+      role: tournamentRosterMembers.role,
+      fullName: users.fullName,
+    })
+    .from(tournamentRosterMembers)
+    .innerJoin(users, eq(tournamentRosterMembers.userId, users.id))
+    .innerJoin(
+      registrations,
+      eq(tournamentRosterMembers.registrationId, registrations.id)
+    )
+    .where(
+      and(
+        eq(tournamentRosterMembers.tournamentId, tournamentId),
+        inArray(tournamentRosterMembers.teamId, teamIds),
+        eq(registrations.tournamentId, tournamentId),
+        inArray(registrations.teamId, teamIds)
+      )
+    )
+    .orderBy(asc(users.fullName));
+}
+
 export async function getTeamWaiverCompliance(
   tournament: {
     id: string;
@@ -75,16 +126,7 @@ export async function getTeamWaiverCompliance(
   const settings = waiverSettingsFromTournament(tournament);
   const waiver = await getLatestTournamentWaiver(tournament.id);
 
-  const rosterRows = await db
-    .select({
-      userId: teamMembers.userId,
-      role: teamMembers.role,
-      fullName: users.fullName,
-    })
-    .from(teamMembers)
-    .innerJoin(users, eq(teamMembers.userId, users.id))
-    .where(eq(teamMembers.teamId, teamId))
-    .orderBy(asc(users.fullName));
+  const rosterRows = await loadEventRosterForTeam(tournament.id, teamId);
 
   if (!settings.enabled || !waiver) {
     return {
@@ -176,17 +218,7 @@ export async function getTeamsWaiverSummary(
   const settings = waiverSettingsFromTournament(tournament);
   const waiver = await getLatestTournamentWaiver(tournament.id);
 
-  const rosterRows = await db
-    .select({
-      teamId: teamMembers.teamId,
-      userId: teamMembers.userId,
-      role: teamMembers.role,
-      fullName: users.fullName,
-    })
-    .from(teamMembers)
-    .innerJoin(users, eq(teamMembers.userId, users.id))
-    .where(inArray(teamMembers.teamId, teamIds))
-    .orderBy(asc(users.fullName));
+  const rosterRows = await loadEventRostersForTeams(tournament.id, teamIds);
 
   const rosterByTeam = new Map<string, typeof rosterRows>();
   for (const row of rosterRows) {

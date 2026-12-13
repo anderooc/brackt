@@ -52,6 +52,7 @@ import {
   type LockedRegistrationTeam,
 } from "@/lib/tournaments/registration-eligibility-locks";
 import { isTournamentArchived } from "@/lib/tournament-status";
+import { seedTournamentRosterFromClub } from "@/lib/tournaments/tournament-roster";
 
 type DbClient = PaymentDbClient;
 type RegistrationDatabase = Pick<typeof db, "transaction">;
@@ -114,7 +115,14 @@ export async function insertTeamRegistration(
         status,
       })
       .returning({ id: registrations.id });
-    return inserted!.id;
+    const registrationId = inserted!.id;
+    await seedTournamentRosterFromClub(
+      registrationId,
+      tournamentId,
+      teamId,
+      client as unknown as typeof db
+    );
+    return registrationId;
   } catch (e) {
     if (isUniqueViolation(e)) {
       throw new OperationConflictError(
@@ -619,17 +627,39 @@ async function placeRegistrationTransaction(
   ) {
     throw new OperationValidationError("The registration deadline has passed.");
   }
-  if (!canRegisterTeams(tournament)) {
-    throw new OperationValidationError(
-      "Registration is not open for this tournament. Contact the host if you need to sign up."
-    );
-  }
   const validated = await loadAndValidateTeams(
     client,
     tournament,
     input,
     teamIds
   );
+
+  // Draft: hosts may add their own school teams while preparing the event.
+  if (tournament.status === "draft") {
+    if (!validated.isHost) {
+      throw new OperationValidationError(
+        "Registration is not open for this tournament. Contact the host if you need to sign up."
+      );
+    }
+    if (!tournament.hostSchoolId) {
+      throw new OperationValidationError(
+        "Host school teams can only be added in draft when a host school is set."
+      );
+    }
+    for (const teamId of teamIds) {
+      const team = validated.teamById.get(teamId);
+      if (!team || team.schoolId !== tournament.hostSchoolId) {
+        throw new OperationValidationError(
+          "In draft, hosts can only add teams from their own school."
+        );
+      }
+    }
+  } else if (!canRegisterTeams(tournament)) {
+    throw new OperationValidationError(
+      "Registration is not open for this tournament. Contact the host if you need to sign up."
+    );
+  }
+
   return placeValidatedTeams(client, tournament, input, teamIds, validated);
 }
 

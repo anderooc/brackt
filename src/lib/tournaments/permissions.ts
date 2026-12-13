@@ -255,9 +255,22 @@ export async function canEditRegistrations(
   if (!(await resolveIsTournamentOrganizer(tournament, user))) return false;
   if (isTournamentArchived(tournament.date)) return false;
   return (
+    tournament.status === "draft" ||
     tournament.status === "registration_open" ||
     tournament.status === "registration_closed"
   );
+}
+
+/**
+ * Hosts may manage host-school team registrations while the event is still a
+ * draft (add/remove/edit event rosters). Visiting teams still require open
+ * registration.
+ */
+export function canHostManageOwnSchoolTeamsInDraft(
+  tournament: Pick<TournamentForPermissions, "status" | "hostSchoolId" | "date">
+): boolean {
+  if (isTournamentArchived(tournament.date)) return false;
+  return tournament.status === "draft" && Boolean(tournament.hostSchoolId);
 }
 
 export async function canGeneratePoolsAndBrackets(

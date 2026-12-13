@@ -143,7 +143,7 @@ describe("collectAttentionItems", () => {
         ],
         latestWaiverByTournament: new Map([["t1", "w1"]]),
         completions: [{ waiverId: "w1", userId: "p1" }],
-        rosterByTeam: new Map([["team-a", ["me", "p1", "p2", "p3"]]]),
+        rosterByTeam: new Map([["t1:team-a", ["me", "p1", "p2", "p3"]]]),
       })
     );
     assert.deepEqual(

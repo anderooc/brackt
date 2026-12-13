@@ -15,6 +15,7 @@ import {
   registrations,
   schoolMembers,
   teamMembers,
+  teams,
   tournaments,
   users,
 } from "@/lib/db/schema";
@@ -100,7 +101,8 @@ export function validateRosterStage(
   const allowed =
     mode === "withdraw"
       ? tournament.status === "registration_open"
-      : tournament.status === "registration_open" ||
+      : tournament.status === "draft" ||
+        tournament.status === "registration_open" ||
         tournament.status === "registration_closed";
   if (!allowed) {
     throw new OperationValidationError(
@@ -159,6 +161,34 @@ export async function removeRegistrationsAtomically(input: {
       throw new OperationConflictError(
         "Some registrations were removed or changed. Refresh and try again."
       );
+    }
+
+    if (tournament.status === "draft") {
+      if (!tournament.hostSchoolId) {
+        throw new OperationValidationError(
+          "Host school teams can only be managed in draft when a host school is set."
+        );
+      }
+      const schoolRows = await client
+        .select({ id: teams.id, schoolId: teams.schoolId })
+        .from(teams)
+        .where(
+          inArray(
+            teams.id,
+            rows.map((row) => row.teamId)
+          )
+        );
+      const schoolByTeamId = new Map(
+        schoolRows.map((row) => [row.id, row.schoolId])
+      );
+      const foreign = rows.find(
+        (row) => schoolByTeamId.get(row.teamId) !== tournament.hostSchoolId
+      );
+      if (foreign) {
+        throw new OperationValidationError(
+          "In draft, hosts can only remove teams from their own school."
+        );
+      }
     }
 
     const operationId = crypto.randomUUID();

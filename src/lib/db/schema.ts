@@ -570,11 +570,68 @@ export const registrations = pgTable(
     }),
     status: registrationStatusEnum("status").default("pending").notNull(),
     registeredAt: timestamp("registered_at").defaultNow().notNull(),
+    /** Captain/host confirmed the event-specific roster (who's actually going). */
+    rosterConfirmedAt: timestamp("roster_confirmed_at", {
+      withTimezone: true,
+    }),
+    rosterConfirmedByUserId: uuid("roster_confirmed_by_user_id").references(
+      () => users.id,
+      { onDelete: "set null" }
+    ),
   },
   (t) => [
     uniqueIndex("registrations_team_tournament_unique").on(
       t.teamId,
       t.tournamentId
+    ),
+  ]
+);
+
+/**
+ * Event-specific roster for a registration. Seeded from the club team on
+ * register; captains trim to who's going. Waivers/check-in use this set.
+ */
+export const tournamentRosterMembers = pgTable(
+  "tournament_roster_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    registrationId: uuid("registration_id")
+      .references(() => registrations.id, { onDelete: "cascade" })
+      .notNull(),
+    tournamentId: uuid("tournament_id")
+      .references(() => tournaments.id, { onDelete: "cascade" })
+      .notNull(),
+    teamId: uuid("team_id")
+      .references(() => teams.id, { onDelete: "cascade" })
+      .notNull(),
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    role: teamMemberRoleEnum("role").default("player").notNull(),
+    jerseyNumber: integer("jersey_number"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("tournament_roster_members_registration_user_unique").on(
+      t.registrationId,
+      t.userId
+    ),
+    /** One team per tournament — players cannot dual-roster the same event. */
+    uniqueIndex("tournament_roster_members_tournament_user_unique").on(
+      t.tournamentId,
+      t.userId
+    ),
+    uniqueIndex("tournament_roster_members_registration_jersey_unique")
+      .on(t.registrationId, t.jerseyNumber)
+      .where(sql`${t.jerseyNumber} IS NOT NULL`),
+    index("tournament_roster_members_tournament_id_idx").on(t.tournamentId),
+    index("tournament_roster_members_team_id_idx").on(t.teamId),
+    index("tournament_roster_members_user_id_idx").on(t.userId),
+    check(
+      "tournament_roster_members_jersey_number_range",
+      sql`${t.jerseyNumber} IS NULL OR (${t.jerseyNumber} >= 0 AND ${t.jerseyNumber} <= 99)`
     ),
   ]
 );
@@ -1536,7 +1593,7 @@ export const divisionsRelations = relations(divisions, ({ one, many }) => ({
   courtDivisions: many(courtDivisions),
 }));
 
-export const registrationsRelations = relations(registrations, ({ one }) => ({
+export const registrationsRelations = relations(registrations, ({ one, many }) => ({
   team: one(teams, {
     fields: [registrations.teamId],
     references: [teams.id],
@@ -1553,7 +1610,34 @@ export const registrationsRelations = relations(registrations, ({ one }) => ({
     fields: [registrations.id],
     references: [registrationPayments.registrationId],
   }),
+  rosterMembers: many(tournamentRosterMembers),
+  rosterConfirmedBy: one(users, {
+    fields: [registrations.rosterConfirmedByUserId],
+    references: [users.id],
+  }),
 }));
+
+export const tournamentRosterMembersRelations = relations(
+  tournamentRosterMembers,
+  ({ one }) => ({
+    registration: one(registrations, {
+      fields: [tournamentRosterMembers.registrationId],
+      references: [registrations.id],
+    }),
+    tournament: one(tournaments, {
+      fields: [tournamentRosterMembers.tournamentId],
+      references: [tournaments.id],
+    }),
+    team: one(teams, {
+      fields: [tournamentRosterMembers.teamId],
+      references: [teams.id],
+    }),
+    user: one(users, {
+      fields: [tournamentRosterMembers.userId],
+      references: [users.id],
+    }),
+  })
+);
 
 export const registrationPaymentsRelations = relations(
   registrationPayments,

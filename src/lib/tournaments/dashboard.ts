@@ -24,6 +24,7 @@ import {
   schoolMembers,
   teamMembers,
   teams,
+  tournamentRosterMembers,
   tournamentStaff,
   tournamentWaivers,
   tournaments,
@@ -455,9 +456,18 @@ export async function getDashboardActivity(
     registeredIds.length === 0 || captainTeamIds.length === 0
       ? none
       : db
-          .select({ teamId: teamMembers.teamId, userId: teamMembers.userId })
-          .from(teamMembers)
-          .where(inArray(teamMembers.teamId, captainTeamIds)),
+          .select({
+            tournamentId: tournamentRosterMembers.tournamentId,
+            teamId: tournamentRosterMembers.teamId,
+            userId: tournamentRosterMembers.userId,
+          })
+          .from(tournamentRosterMembers)
+          .where(
+            and(
+              inArray(tournamentRosterMembers.tournamentId, registeredIds),
+              inArray(tournamentRosterMembers.teamId, captainTeamIds)
+            )
+          ),
   ]);
 
   const byId = new Map(upcoming.map((t) => [t.id, t]));
@@ -499,9 +509,10 @@ export async function getDashboardActivity(
 
   const rosterByTeam = new Map<string, string[]>();
   for (const row of rosterRows) {
-    const roster = rosterByTeam.get(row.teamId) ?? [];
+    const key = `${row.tournamentId}:${row.teamId}`;
+    const roster = rosterByTeam.get(key) ?? [];
     roster.push(row.userId);
-    rosterByTeam.set(row.teamId, roster);
+    rosterByTeam.set(key, roster);
   }
 
   const captainSet = new Set(captainTeamIds);
