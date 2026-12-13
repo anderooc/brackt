@@ -68,6 +68,25 @@ function formatWheelLine(iso: string, today: string) {
   return { isToday: false, label: dateLabel, dateLabel: null };
 }
 
+type WheelItem =
+  | { type: "date"; iso: string }
+  | { type: "year"; year: number };
+
+/** Insert a year marker before the first date of each new year (skip the first year). */
+function buildWheelItems(dates: string[]): WheelItem[] {
+  const items: WheelItem[] = [];
+  let prevYear: number | null = null;
+  for (const iso of dates) {
+    const year = Number(iso.slice(0, 4));
+    if (prevYear !== null && year !== prevYear) {
+      items.push({ type: "year", year });
+    }
+    items.push({ type: "date", iso });
+    prevYear = year;
+  }
+  return items;
+}
+
 export function DateScrollWheel({
   dates,
   selectedDate,
@@ -117,23 +136,30 @@ export function DateScrollWheel({
   );
   const [isDragging, setIsDragging] = useState(false);
 
-  const selectedIndex = dates.indexOf(selectedDate);
+  const items = useMemo(() => buildWheelItems(dates), [dates]);
+
+  const selectedItemIndex = useMemo(() => {
+    const i = items.findIndex(
+      (item) => item.type === "date" && item.iso === selectedDate
+    );
+    return i === -1 ? 0 : i;
+  }, [items, selectedDate]);
 
   /**
    * Fixed-size window of slots centered on the selection, padded with empty
-   * slots at the ends of the range. Keeps the selected line at the wheel's
-   * middle instead of drifting to an edge on the first/last date.
+   * slots at the ends of the range. Year markers sit between dates so the
+   * wheel can show which year you're scrolling into. Keeps the selected line
+   * at the wheel's middle instead of drifting to an edge on the first/last date.
    */
   const slots = useMemo(() => {
-    if (dates.length === 0) return [];
-    const i = selectedIndex === -1 ? 0 : selectedIndex;
-    const out: (string | null)[] = [];
+    if (items.length === 0) return [];
+    const out: (WheelItem | null)[] = [];
     for (let offset = -VISIBLE_RADIUS; offset <= VISIBLE_RADIUS; offset += 1) {
-      const index = i + offset;
-      out.push(index >= 0 && index < dates.length ? dates[index] : null);
+      const index = selectedItemIndex + offset;
+      out.push(index >= 0 && index < items.length ? items[index] : null);
     }
     return out;
-  }, [dates, selectedIndex]);
+  }, [items, selectedItemIndex]);
 
   const show = useCallback(() => {
     setVisible(true);
@@ -328,9 +354,9 @@ export function DateScrollWheel({
         className="flex flex-col items-center"
         style={{ height: WHEEL_HEIGHT_PX }}
       >
-        {slots.map((iso, slotIndex) => {
+        {slots.map((item, slotIndex) => {
           const offset = slotIndex - VISIBLE_RADIUS;
-          if (!iso) {
+          if (!item) {
             return (
               <div
                 key={`empty-${offset}`}
@@ -341,6 +367,32 @@ export function DateScrollWheel({
             );
           }
 
+          if (item.type === "year") {
+            const proximity = Math.min(Math.abs(offset), 2);
+            return (
+              <div
+                key={`year-${item.year}`}
+                style={{ height: LINE_HEIGHT_PX }}
+                className={cn(
+                  "flex w-full shrink-0 items-center gap-1.5 px-1 select-none",
+                  proximity === 0
+                    ? "opacity-100"
+                    : proximity === 1
+                      ? "opacity-80"
+                      : "opacity-40"
+                )}
+                aria-hidden
+              >
+                <span className="h-px min-w-0 flex-1 bg-border" />
+                <span className="shrink-0 text-[10px] font-semibold tabular-nums tracking-wide text-muted-foreground">
+                  {item.year}
+                </span>
+                <span className="h-px min-w-0 flex-1 bg-border" />
+              </div>
+            );
+          }
+
+          const iso = item.iso;
           const isSelected = iso === selectedDate;
           const { isToday, label, dateLabel } = formatWheelLine(iso, today);
           const proximity = Math.min(Math.abs(offset), 2);

@@ -18,7 +18,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseISODate } from "@/lib/date-iso";
 import { cn } from "@/lib/utils";
 import {
@@ -30,6 +30,25 @@ import {
 const CLICK_SLOP_PX = 6;
 /** Pointer drag distance per date: a bit over half a chip. */
 const DRAG_STEP_PX = 56;
+
+type RailItem =
+  | { type: "date"; iso: string }
+  | { type: "year"; year: number };
+
+/** Insert a year marker before the first date of each new year (skip the first year). */
+function buildRailItems(dates: string[]): RailItem[] {
+  const items: RailItem[] = [];
+  let prevYear: number | null = null;
+  for (const iso of dates) {
+    const year = Number(iso.slice(0, 4));
+    if (prevYear !== null && year !== prevYear) {
+      items.push({ type: "year", year });
+    }
+    items.push({ type: "date", iso });
+    prevYear = year;
+  }
+  return items;
+}
 
 function formatRailParts(iso: string, today: string) {
   const d = parseISODate(iso);
@@ -237,6 +256,8 @@ export function DateRail({
     [onSelect]
   );
 
+  const items = useMemo(() => buildRailItems(dates), [dates]);
+
   if (dates.length === 0) return null;
 
   return (
@@ -256,7 +277,24 @@ export function DateRail({
         className
       )}
     >
-      {dates.map((iso) => {
+      {items.map((item) => {
+        if (item.type === "year") {
+          return (
+            <div
+              key={`year-${item.year}`}
+              className="flex shrink-0 flex-col items-center justify-center gap-1 self-stretch px-1.5"
+              aria-hidden
+            >
+              <span className="w-px flex-1 bg-border" />
+              <span className="text-[10px] font-semibold tabular-nums tracking-wide text-muted-foreground">
+                {item.year}
+              </span>
+              <span className="w-px flex-1 bg-border" />
+            </div>
+          );
+        }
+
+        const iso = item.iso;
         const isSelected = iso === selectedDate;
         const { isToday, weekday, monthDay } = formatRailParts(iso, today);
 
