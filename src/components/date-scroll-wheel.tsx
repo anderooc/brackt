@@ -358,7 +358,7 @@ export function DateScrollWheel({
                 isSelected
                   ? "text-sm font-semibold text-foreground"
                   : proximity === 1
-                    ? "text-xs text-muted-foreground/55"
+                    ? "text-xs text-muted-foreground"
                     : "text-[11px] text-muted-foreground/35"
               )}
               aria-current={isSelected ? "date" : undefined}
