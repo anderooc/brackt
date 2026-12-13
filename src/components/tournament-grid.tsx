@@ -69,7 +69,7 @@ const DatePickerCalendar = dynamic(
       default: mod.DatePickerCalendar,
     })),
   {
-    loading: () => <div className="h-[280px] w-[280px]" aria-hidden />,
+    loading: () => <div className="h-[300px] w-[300px]" aria-hidden />,
   }
 );
 
@@ -766,7 +766,7 @@ export function TournamentGrid({
               </Button>
             }
           />
-          <PopoverContent className="w-auto p-1.5" align="end">
+          <PopoverContent className="w-auto rounded-xl p-1" align="end">
             <DatePickerCalendar
               selected={parseISODate(selectedDate)}
               onSelect={handleDateSelect}

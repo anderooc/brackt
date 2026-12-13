@@ -32,9 +32,9 @@ import {
 } from "@/lib/date-iso";
 import { cn } from "@/lib/utils";
 
-/** Tighter layout via CSS vars only — avoids overriding required flex/grid classNames. */
-const COMPACT_CALENDAR_CLASS =
-  "p-1.5 [--cell-size:1.625rem] [--cell-radius:var(--radius-sm)]";
+/** Dense day grid via CSS vars — avoids overriding required flex/grid classNames. */
+const DATE_PICKER_CALENDAR_CLASS =
+  "p-2 [--cell-size:2rem] [--cell-radius:var(--radius-md)]";
 
 export type DatePickerCalendarProps = {
   selected?: Date;
@@ -125,7 +125,7 @@ export function DatePickerCalendar({
           marked:
             "relative after:absolute after:bottom-0.5 after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-primary",
         }}
-        className={cn(COMPACT_CALENDAR_CLASS, className)}
+        className={cn(DATE_PICKER_CALENDAR_CLASS, className)}
         autoFocus={autoFocus}
       />
     </div>
@@ -153,7 +153,7 @@ type DatePickerFieldProps = {
 
 const PANEL_GAP_PX = 4;
 /** Approximate height before the panel mounts; used for first paint only. */
-const PANEL_ESTIMATED_HEIGHT_PX = 320;
+const PANEL_ESTIMATED_HEIGHT_PX = 330;
 
 function resolvePlacement(
   placement: "top" | "bottom" | "auto",
@@ -283,7 +283,7 @@ export function DatePickerField({
             ref={panelRef}
             role="dialog"
             aria-label="Choose date"
-            className="fixed z-50 w-auto rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+            className="fixed z-50 w-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
             style={{ top: panelStyle.top, left: panelStyle.left }}
           >
             <DatePickerCalendar
