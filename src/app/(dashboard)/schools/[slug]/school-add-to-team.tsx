@@ -36,7 +36,6 @@ import { ViewportSplit } from "@/components/layout/viewport-split";
 import { cn } from "@/lib/utils";
 import { SCHOOL_MEMBER_ROLE_LABELS } from "@/lib/constants/school";
 import { addTeamMember } from "@/app/(dashboard)/teams/actions";
-import { JerseyNumberField } from "@/app/(dashboard)/teams/[slug]/jersey-number-field";
 import { VolleyballPositionLabel } from "@/components/roster/volleyball-position-field";
 import { volleyballPositionSearchHaystack } from "@/lib/profile/volleyball-position";
 import type { SchoolMemberRole, VolleyballPosition } from "@/types";
@@ -99,7 +98,9 @@ export function SchoolAddToTeam({
   );
 
   const q = query.trim().toLowerCase();
-  const filtered = members.filter((member) => {
+  /** Only people who can still be added to the selected team. */
+  const addable = members.filter((member) => {
+    if (onTeam.has(member.userId)) return false;
     if (!q) return true;
     return (
       member.fullName.toLowerCase().includes(q) ||
@@ -109,10 +110,10 @@ export function SchoolAddToTeam({
     );
   });
 
-  const addable = filtered.filter((m) => !onTeam.has(m.userId));
   const allAddableSelected =
     addable.length > 0 && addable.every((m) => selected.has(m.email));
   const someAddableSelected = addable.some((m) => selected.has(m.email));
+  const availableOnRoster = members.filter((m) => !onTeam.has(m.userId)).length;
 
   function toggleEmail(email: string, checked: boolean) {
     setSelected((prev) => {
@@ -260,15 +261,17 @@ export function SchoolAddToTeam({
               <span className="text-sm">Select available</span>
             </div>
             <div className="max-h-[28rem] space-y-3 overflow-auto p-2">
-              {filtered.length === 0 ? (
+              {addable.length === 0 ? (
                 <p className="px-2 py-6 text-center text-sm text-muted-foreground">
                   {members.length === 0
                     ? "No one is on the school roster yet."
-                    : `No roster members match “${query.trim()}”.`}
+                    : availableOnRoster === 0
+                      ? `Everyone on the school roster is already on ${selectedTeam.name}.`
+                      : `No available players match “${query.trim()}”.`}
                 </p>
               ) : (
                 GROUPS.map((group) => {
-                  const rows = filtered.filter((m) =>
+                  const rows = addable.filter((m) =>
                     group.roles.includes(m.role)
                   );
                   if (rows.length === 0) return null;
@@ -278,27 +281,21 @@ export function SchoolAddToTeam({
                         {group.label} ({rows.length})
                       </p>
                       {rows.map((member) => {
-                        const teamMembership = onTeam.get(member.userId);
-                        const alreadyOnTeam = Boolean(teamMembership);
                         const isChecked = selected.has(member.email);
                         return (
                           <div
                             key={member.userId}
                             className={cn(
-                              "flex items-start gap-3 rounded-lg border p-3",
-                              !alreadyOnTeam && "cursor-pointer",
+                              "flex cursor-pointer items-start gap-3 rounded-lg border p-3",
                               isChecked && "bg-muted/40"
                             )}
                             onClick={() => {
-                              if (!alreadyOnTeam) {
-                                toggleEmail(member.email, !isChecked);
-                              }
+                              toggleEmail(member.email, !isChecked);
                             }}
                           >
                             <div onClick={(e) => e.stopPropagation()}>
                               <Checkbox
                                 checked={isChecked}
-                                disabled={alreadyOnTeam}
                                 onCheckedChange={(checked) =>
                                   toggleEmail(member.email, checked === true)
                                 }
@@ -321,34 +318,26 @@ export function SchoolAddToTeam({
                               className="shrink-0"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {teamMembership ? (
-                                <JerseyNumberField
-                                  key={`${teamMembership.id}-${teamMembership.jerseyNumber ?? "none"}`}
-                                  memberId={teamMembership.id}
-                                  jerseyNumber={teamMembership.jerseyNumber}
-                                />
-                              ) : (
-                                <Input
-                                  type="text"
-                                  inputMode="numeric"
-                                  pattern="[0-9]*"
-                                  maxLength={2}
-                                  value={pendingJerseys[member.email] ?? ""}
-                                  onChange={(e) =>
-                                    setPendingJerseys((prev) => ({
-                                      ...prev,
-                                      [member.email]: e.target.value,
-                                    }))
-                                  }
-                                  aria-label={`Jersey number for ${member.fullName}`}
-                                  placeholder={
-                                    member.jerseyNumber === null
-                                      ? "—"
-                                      : String(member.jerseyNumber)
-                                  }
-                                  className="h-7 w-11 px-1 text-center text-sm font-bold tabular-nums"
-                                />
-                              )}
+                              <Input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                maxLength={2}
+                                value={pendingJerseys[member.email] ?? ""}
+                                onChange={(e) =>
+                                  setPendingJerseys((prev) => ({
+                                    ...prev,
+                                    [member.email]: e.target.value,
+                                  }))
+                                }
+                                aria-label={`Jersey number for ${member.fullName}`}
+                                placeholder={
+                                  member.jerseyNumber === null
+                                    ? "—"
+                                    : String(member.jerseyNumber)
+                                }
+                                className="h-7 w-11 px-1 text-center text-sm font-bold tabular-nums"
+                              />
                             </div>
                           </div>
                         );
@@ -385,7 +374,7 @@ export function SchoolAddToTeam({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.length === 0 ? (
+                  {addable.length === 0 ? (
                     <TableRow className="hover:bg-transparent">
                       <TableCell
                         colSpan={5}
@@ -393,12 +382,14 @@ export function SchoolAddToTeam({
                       >
                         {members.length === 0
                           ? "No one is on the school roster yet."
-                          : `No roster members match “${query.trim()}”.`}
+                          : availableOnRoster === 0
+                            ? `Everyone on the school roster is already on ${selectedTeam.name}.`
+                            : `No available players match “${query.trim()}”.`}
                       </TableCell>
                     </TableRow>
                   ) : (
                     GROUPS.flatMap((group) => {
-                      const rows = filtered.filter((m) =>
+                      const rows = addable.filter((m) =>
                         group.roles.includes(m.role)
                       );
                       if (rows.length === 0) return [];
@@ -415,21 +406,17 @@ export function SchoolAddToTeam({
                           </TableCell>
                         </TableRow>,
                         ...rows.map((member) => {
-                          const teamMembership = onTeam.get(member.userId);
-                          const alreadyOnTeam = Boolean(teamMembership);
                           const isChecked = selected.has(member.email);
                           return (
                             <TableRow
                               key={member.userId}
                               data-state={isChecked ? "selected" : undefined}
                               className={cn(
-                                !alreadyOnTeam && "cursor-pointer",
+                                "cursor-pointer",
                                 isChecked && "bg-muted/40"
                               )}
                               onClick={() => {
-                                if (!alreadyOnTeam) {
-                                  toggleEmail(member.email, !isChecked);
-                                }
+                                toggleEmail(member.email, !isChecked);
                               }}
                             >
                               <TableCell
@@ -438,7 +425,6 @@ export function SchoolAddToTeam({
                               >
                                 <Checkbox
                                   checked={isChecked}
-                                  disabled={alreadyOnTeam}
                                   onCheckedChange={(checked) =>
                                     toggleEmail(member.email, checked === true)
                                   }
@@ -464,34 +450,26 @@ export function SchoolAddToTeam({
                                 className="w-16 py-1.5"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                {teamMembership ? (
-                                  <JerseyNumberField
-                                    key={`${teamMembership.id}-${teamMembership.jerseyNumber ?? "none"}`}
-                                    memberId={teamMembership.id}
-                                    jerseyNumber={teamMembership.jerseyNumber}
-                                  />
-                                ) : (
-                                  <Input
-                                    type="text"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    maxLength={2}
-                                    value={pendingJerseys[member.email] ?? ""}
-                                    onChange={(e) =>
-                                      setPendingJerseys((prev) => ({
-                                        ...prev,
-                                        [member.email]: e.target.value,
-                                      }))
-                                    }
-                                    aria-label={`Jersey number for ${member.fullName}`}
-                                    placeholder={
-                                      member.jerseyNumber === null
-                                        ? "—"
-                                        : String(member.jerseyNumber)
-                                    }
-                                    className="h-7 w-11 px-1 text-center text-sm font-bold tabular-nums"
-                                  />
-                                )}
+                                <Input
+                                  type="text"
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
+                                  maxLength={2}
+                                  value={pendingJerseys[member.email] ?? ""}
+                                  onChange={(e) =>
+                                    setPendingJerseys((prev) => ({
+                                      ...prev,
+                                      [member.email]: e.target.value,
+                                    }))
+                                  }
+                                  aria-label={`Jersey number for ${member.fullName}`}
+                                  placeholder={
+                                    member.jerseyNumber === null
+                                      ? "—"
+                                      : String(member.jerseyNumber)
+                                  }
+                                  className="h-7 w-11 px-1 text-center text-sm font-bold tabular-nums"
+                                />
                               </TableCell>
                             </TableRow>
                           );
