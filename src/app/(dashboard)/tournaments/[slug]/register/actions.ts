@@ -33,6 +33,7 @@ import {
 } from "@/lib/tournaments/registration-eligibility";
 import { requireUser } from "@/lib/auth";
 import {
+  canHostManageOwnSchoolTeamsInDraft,
   canRegisterTeams,
   resolveIsTournamentOrganizer,
 } from "@/lib/tournaments/permissions";
@@ -249,7 +250,10 @@ export async function getAddableTeamsForSchool(
     return { error: "Only the tournament host can add teams" };
   }
 
-  if (!canRegisterTeams(tournament)) {
+  const hostDraft =
+    canHostManageOwnSchoolTeamsInDraft(tournament) &&
+    schoolId === tournament.hostSchoolId;
+  if (!canRegisterTeams(tournament) && !hostDraft) {
     return { error: "Registration is not open for this tournament" };
   }
 

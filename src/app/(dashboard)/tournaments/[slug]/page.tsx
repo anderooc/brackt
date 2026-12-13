@@ -140,7 +140,6 @@ export default async function TournamentDetailPage({
   const myTeamIds = memberRows.map((r) => r.teamId);
   const myTeamIdsSet = new Set(myTeamIds);
   const canManageStaff = canManageTournamentStaff(tournament, user);
-  const showRegisterLink = canRegisterTeams(tournament);
   const isOrganizerPromise = resolveIsTournamentOrganizer(tournament, user);
   const canRunDayOpsPromise = resolveCanRunTournamentDayOps(tournament, user);
 
@@ -223,6 +222,11 @@ export default async function TournamentDetailPage({
   const organizer = organizerRows[0] ?? null;
   const courtCount = courtCountRow[0]?.value ?? 0;
   const divisionCount = tournamentDivisions.length;
+  const showRegisterLink =
+    canRegisterTeams(tournament) ||
+    (isOrganizer &&
+      tournament.status === "draft" &&
+      Boolean(tournament.hostSchoolId));
 
   let pendingCount = 0;
   let confirmedCount = 0;

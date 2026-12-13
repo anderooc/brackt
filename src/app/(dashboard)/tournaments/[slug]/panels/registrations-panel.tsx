@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import Link from "next/link";
 import type { InferSelectModel } from "drizzle-orm";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -31,6 +32,7 @@ import {
 import {
   canCheckInRegistrations,
   canEditRegistrations,
+  canHostManageOwnSchoolTeamsInDraft,
   canRegisterTeams,
   resolveCanRunTournamentDayOps,
   resolveIsTournamentOrganizer,
@@ -41,6 +43,8 @@ import { teamRegistrationBlockReason } from "@/lib/tournaments/registration-elig
 import { withTournamentQueueRanks } from "@/lib/tournaments/waitlist-rank";
 import { getTeamsWaiverSummary } from "@/lib/tournaments/waiver-compliance";
 import { getPaymentsByRegistrationIds } from "@/lib/tournaments/payment-compliance";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { RegistrationList } from "../registration-list";
 import { RegistrationExportButton } from "../registration-export-button";
 import {
@@ -57,6 +61,7 @@ async function loadTournamentRegistrations(tournamentId: string) {
       id: registrations.id,
       status: registrations.status,
       registeredAt: registrations.registeredAt,
+      rosterConfirmedAt: registrations.rosterConfirmedAt,
       teamId: teams.id,
       teamName: teams.name,
       teamUniversity: teams.university,
@@ -202,7 +207,7 @@ function RegistrationPanelDescription({
   if (listKind === "teams" && canManage) {
     return (
       <p className="text-sm text-muted-foreground">
-        Assign confirmed teams to pools before generating matches.
+        Confirm event rosters, assign pools, then generate matches.
       </p>
     );
   }
@@ -253,6 +258,13 @@ function RegistrationPanelContent({
   paymentSummary,
   waitlistRows,
 }: RegistrationPanelContentProps) {
+  const showAddTeams =
+    isOrganizer &&
+    canManage &&
+    listKind === "teams" &&
+    (canRegisterTeams(tournament) ||
+      canHostManageOwnSchoolTeamsInDraft(tournament));
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -262,9 +274,19 @@ function RegistrationPanelContent({
           canManage={canManage}
           hasRows={rows.length > 0}
         />
-        {isOrganizer && canManage ? (
-          <RegistrationExportButton tournamentSlug={tournament.slug} />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {showAddTeams ? (
+            <Link
+              href={`/tournaments/${tournament.slug}/register`}
+              className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+            >
+              Add teams
+            </Link>
+          ) : null}
+          {isOrganizer && canManage ? (
+            <RegistrationExportButton tournamentSlug={tournament.slug} />
+          ) : null}
+        </div>
       </div>
       <RegistrationList
         tournamentId={tournament.id}

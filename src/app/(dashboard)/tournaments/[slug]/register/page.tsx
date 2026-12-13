@@ -33,6 +33,7 @@ import { getTournamentBySlugIfVisible } from "@/lib/tournaments/access";
 import { getHostSchoolById } from "@/lib/tournaments/host-school";
 import { formatTeamGender } from "@/lib/labels/team";
 import {
+  canHostManageOwnSchoolTeamsInDraft,
   canRegisterTeams,
   resolveIsTournamentOrganizer,
 } from "@/lib/tournaments/permissions";
@@ -232,10 +233,13 @@ export default async function RegisterPage({ params, searchParams }: Props) {
   });
   const registrationAvailability = registrationState.registrationAvailability;
   if (!registrationAvailability) notFound();
-  const presentationOpen = registrationPresentationIsOpen(
-    tournament,
-    registrationAvailability
-  );
+
+  const isHost = await resolveIsTournamentOrganizer(tournament, user);
+  const hostDraftOpen =
+    isHost && canHostManageOwnSchoolTeamsInDraft(tournament);
+  const presentationOpen =
+    hostDraftOpen ||
+    registrationPresentationIsOpen(tournament, registrationAvailability);
 
   if (!presentationOpen) {
     return closedRegistrationView(

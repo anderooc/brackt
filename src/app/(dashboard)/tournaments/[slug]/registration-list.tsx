@@ -73,6 +73,7 @@ interface Registration {
   id: string;
   status: string;
   registeredAt: Date;
+  rosterConfirmedAt: Date | null;
   teamId: string;
   teamName: string;
   teamUniversity: string;
@@ -446,61 +447,86 @@ export function RegistrationList({
               {reg.teamUniversity}
             </p>
           )}
-          {listKind === "teams" && !showDivisionAssignment && (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              <span className="text-muted-foreground/80">Pool · </span>
-              {reg.divisionName ?? (
-                <span className="italic">Not assigned</span>
+          {listKind === "teams" ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {!showDivisionAssignment ? (
+                <span className="rounded-md bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                  {reg.divisionName ?? "No pool"}
+                </span>
+              ) : null}
+              {(canManageRegistrations || captainTeamIds.has(reg.teamId)) ? (
+                <Link
+                  href={`/tournaments/${tournamentSlug}/roster/${reg.id}`}
+                  className={cn(
+                    "rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors",
+                    reg.rosterConfirmedAt
+                      ? "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      : "bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300"
+                  )}
+                >
+                  {reg.rosterConfirmedAt ? "Roster ok" : "Roster due"}
+                </Link>
+              ) : (
+                <span
+                  className={cn(
+                    "rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                    reg.rosterConfirmedAt
+                      ? "bg-muted/60 text-muted-foreground"
+                      : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                  )}
+                >
+                  {reg.rosterConfirmedAt ? "Roster ok" : "Roster due"}
+                </span>
               )}
-            </p>
-          )}
-          {showWaiverStatus && waiver?.required ? (
-            <p
-              className={cn(
-                "mt-0.5 text-xs",
-                waiver.complete
-                  ? "text-muted-foreground"
-                  : "text-amber-700 dark:text-amber-400"
-              )}
-            >
-              Waiver · {waiver.completedCount}/{waiver.totalCount} complete
-            </p>
-          ) : null}
-          {showPaymentStatus && payment ? (
-            <p
-              className={cn(
-                "mt-0.5 text-xs",
-                payment.status === "confirmed" || payment.status === "waived"
-                  ? "text-muted-foreground"
-                  : "text-amber-700 dark:text-amber-400"
-              )}
-            >
-              Payment · {formatFeeCents(payment.amountCents)} ·{" "}
-              {paymentStatusLabel(payment.status)}
-            </p>
+              {showWaiverStatus && waiver?.required ? (
+                canManageWaiverRow && !waiver.complete ? (
+                  <Link
+                    href={tournamentTabUrl(tournamentSlug, "waiver")}
+                    className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-500/25 dark:text-amber-300"
+                  >
+                    Waiver {waiver.completedCount}/{waiver.totalCount}
+                  </Link>
+                ) : (
+                  <span
+                    className={cn(
+                      "rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                      waiver.complete
+                        ? "bg-muted/60 text-muted-foreground"
+                        : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                    )}
+                  >
+                    Waiver {waiver.completedCount}/{waiver.totalCount}
+                  </span>
+                )
+              ) : null}
+              {showPaymentStatus && payment ? (
+                canManagePaymentRow ? (
+                  <Link
+                    href={tournamentTabUrl(tournamentSlug, "payment")}
+                    className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-500/25 dark:text-amber-300"
+                  >
+                    {formatFeeCents(payment.amountCents)} ·{" "}
+                    {paymentStatusLabel(payment.status)}
+                  </Link>
+                ) : (
+                  <span
+                    className={cn(
+                      "rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                      payment.status === "confirmed" ||
+                        payment.status === "waived"
+                        ? "bg-muted/60 text-muted-foreground"
+                        : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                    )}
+                  >
+                    {formatFeeCents(payment.amountCents)} ·{" "}
+                    {paymentStatusLabel(payment.status)}
+                  </span>
+                )
+              ) : null}
+            </div>
           ) : null}
         </div>
         <div className="flex shrink-0 flex-row flex-wrap items-center justify-end gap-2">
-          {canManageWaiverRow && !waiver?.complete ? (
-            <Link
-              href={tournamentTabUrl(tournamentSlug, "waiver")}
-              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-            >
-              Complete waivers
-            </Link>
-          ) : null}
-          {canManagePaymentRow ? (
-            <Link
-              href={tournamentTabUrl(tournamentSlug, "payment")}
-              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-            >
-              {canManageRegistrations
-                ? "Review payment"
-                : payment?.status === "unpaid"
-                  ? "Submit payment"
-                  : "View payment"}
-            </Link>
-          ) : null}
           {showDivisionAssignment && (
             <div className="flex items-center gap-2">
               <Label
