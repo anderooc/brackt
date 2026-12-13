@@ -398,6 +398,86 @@ export async function removeTeamMember(teamId: string, memberId: string) {
   return { success: true };
 }
 
+/** Promote a player to captain (co-captain). Does not demote existing captains. */
+export async function promoteTeamMemberToCaptain(
+  teamId: string,
+  memberId: string
+) {
+  const user = await requireUser();
+
+  const [team] = await db
+    .select()
+    .from(teams)
+    .where(eq(teams.id, teamId))
+    .limit(1);
+  if (!team) return { error: "Team not found" };
+
+  const [actorMembership] = await db
+    .select()
+    .from(teamMembers)
+    .where(
+      and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, user.id))
+    );
+
+  let canManage: boolean =
+    isAdmin(user) || actorMembership?.role === "captain";
+
+  if (!canManage && team.schoolId) {
+    const role = await getSchoolRole(team.schoolId, user.id);
+    canManage = isSchoolOfficerOrAbove(
+      role ? { schoolId: team.schoolId, userId: user.id, role } : null
+    );
+  }
+
+  if (!canManage) {
+    return { error: "Only captains or school officers can promote captains" };
+  }
+
+  const [target] = await db
+    .select({
+      id: teamMembers.id,
+      role: teamMembers.role,
+      userId: teamMembers.userId,
+    })
+    .from(teamMembers)
+    .where(and(eq(teamMembers.id, memberId), eq(teamMembers.teamId, teamId)))
+    .limit(1);
+  if (!target) return { error: "Member not found" };
+  if (target.role === "captain") {
+    return { error: "That player is already a captain" };
+  }
+
+  await db
+    .update(teamMembers)
+    .set({ role: "captain" })
+    .where(eq(teamMembers.id, target.id));
+
+  // Keep the app-level user role in sync when promoting a plain player account.
+  const [targetUser] = await db
+    .select({ role: users.role })
+    .from(users)
+    .where(eq(users.id, target.userId))
+    .limit(1);
+  if (targetUser?.role === "player") {
+    await db
+      .update(users)
+      .set({ role: "captain" })
+      .where(eq(users.id, target.userId));
+  }
+
+  revalidatePath(`/teams/${team.slug}`);
+  revalidatePath("/teams");
+  if (team.schoolId) {
+    const [school] = await db
+      .select({ slug: schools.slug })
+      .from(schools)
+      .where(eq(schools.id, team.schoolId))
+      .limit(1);
+    if (school) revalidatePath(`/schools/${school.slug}`);
+  }
+  return { success: true };
+}
+
 async function currentActorCanDeleteTeam(
   tx: typeof db,
   team: TeamDeletionTeam,

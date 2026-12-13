@@ -21,7 +21,11 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
-import { removeTeamMember, updateTeamMemberVolleyballPosition } from "../actions";
+import {
+  promoteTeamMemberToCaptain,
+  removeTeamMember,
+  updateTeamMemberVolleyballPosition,
+} from "../actions";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -50,6 +54,7 @@ export function RosterRow({
 }) {
   const router = useRouter();
   const [removing, setRemoving] = useState(false);
+  const [promoting, setPromoting] = useState(false);
 
   async function handleRemove() {
     setRemoving(true);
@@ -63,6 +68,21 @@ export function RosterRow({
       router.refresh();
     } finally {
       setRemoving(false);
+    }
+  }
+
+  async function handlePromote() {
+    setPromoting(true);
+    try {
+      const result = await promoteTeamMemberToCaptain(teamId, member.id);
+      if (result?.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${member.fullName} is now a captain.`);
+      router.refresh();
+    } finally {
+      setPromoting(false);
     }
   }
 
@@ -112,18 +132,29 @@ export function RosterRow({
             {member.role}
           </Badge>
           {isCaptain && member.role !== "captain" ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={handleRemove}
-              disabled={removing}
-            >
-              <X className="h-3.5 w-3.5" />
-              <span className="sr-only">
-                {removing ? "Removing…" : `Remove ${member.fullName}`}
-              </span>
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 px-2"
+                onClick={handlePromote}
+                disabled={promoting || removing}
+              >
+                {promoting ? "Promoting…" : "Make captain"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={handleRemove}
+                disabled={removing || promoting}
+              >
+                <X className="h-3.5 w-3.5" />
+                <span className="sr-only">
+                  {removing ? "Removing…" : `Remove ${member.fullName}`}
+                </span>
+              </Button>
+            </>
           ) : null}
         </div>
       </div>
