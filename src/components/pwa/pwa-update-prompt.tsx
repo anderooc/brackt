@@ -52,13 +52,19 @@ export function PwaUpdatePrompt() {
       });
     });
 
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let refreshing = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const onControllerChange = () => {
+      if (!hadController) return;
       if (!refreshing) {
         refreshing = true;
         window.location.reload();
       }
-    });
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+    };
   }, []);
 
   if (!showUpdate || !waitingWorker) {
