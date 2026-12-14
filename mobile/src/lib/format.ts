@@ -147,7 +147,7 @@ export const PLAY_FORMAT_VALUES = [
 ] as const;
 
 export const PLAY_FORMAT_LABELS: Record<string, string> = {
-  pool_to_bracket: "Group play to bracket",
+  pool_to_bracket: "Pool play to bracket",
   single_elimination: "Single elimination",
   double_elimination: "Double elimination",
 };
@@ -242,7 +242,7 @@ export function registrationAvailabilityLabel(availability: {
 }
 
 export const DIVISION_FORMAT_LABELS: Record<string, string> = {
-  pool_to_bracket: "Group play to bracket",
+  pool_to_bracket: "Pool play to bracket",
   single_elimination: "Single elimination",
   double_elimination: "Double elimination",
 };
@@ -422,6 +422,7 @@ export const MATCH_FORMAT_OPTIONS = [
 
 export const WARMUP_FORMAT_OPTIONS = [
   { value: "three_three_one", label: "3–3–1 warmup" },
+  { value: "custom", label: "Custom warmup" },
   { value: "none", label: "No warmup" },
 ] as const;
 

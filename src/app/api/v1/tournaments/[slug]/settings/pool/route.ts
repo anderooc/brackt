@@ -56,6 +56,16 @@ export const POST = apiHandler(async (request: Request, context: RouteContext) =
   ) {
     throw badRequest("Invalid pool settings payload.");
   }
+  const warmupHittingMinutes =
+    body.warmupHittingMinutes === null ||
+    typeof body.warmupHittingMinutes === "number"
+      ? body.warmupHittingMinutes
+      : undefined;
+  const warmupServingMinutes =
+    body.warmupServingMinutes === null ||
+    typeof body.warmupServingMinutes === "number"
+      ? body.warmupServingMinutes
+      : undefined;
   return jsonSuccess(
     await updateTournamentPoolSettingsForViewer(slug, user, {
       matchFormat: body.matchFormat,
@@ -63,6 +73,8 @@ export const POST = apiHandler(async (request: Request, context: RouteContext) =
       setTargetScore: body.setTargetScore,
       tiebreakTargetScore: body.tiebreakTargetScore,
       warmupFormat: body.warmupFormat,
+      warmupHittingMinutes,
+      warmupServingMinutes,
       poolTiebreakCriteria: body.poolTiebreakCriteria,
     })
   );

@@ -100,6 +100,8 @@ interface ConsoleSettings {
   setTargetScore: number;
   tiebreakTargetScore: number;
   warmupFormat: WarmupFormat;
+  warmupHittingMinutes: number | null;
+  warmupServingMinutes: number | null;
 }
 
 const SAVE_DEBOUNCE_MS = 1000;
@@ -547,6 +549,8 @@ export function MatchConsole({
               format={settings.warmupFormat}
               teamAName={teamAName}
               teamBName={teamBName}
+              hittingMinutes={settings.warmupHittingMinutes}
+              servingMinutes={settings.warmupServingMinutes}
             />
             <Button
               disabled={busy}
@@ -1064,17 +1068,29 @@ function WarmupTimer({
   format,
   teamAName,
   teamBName,
+  hittingMinutes,
+  servingMinutes,
 }: {
   format: WarmupFormat;
   teamAName: string;
   teamBName: string;
+  hittingMinutes: number | null;
+  servingMinutes: number | null;
 }) {
+  const customTiming =
+    format === "custom"
+      ? {
+          hittingMinutes: hittingMinutes ?? 3,
+          servingMinutes: servingMinutes ?? 1,
+        }
+      : null;
   const [firstTeam, setFirstTeam] = useState<WarmupTeamKey>("a");
   const phases = warmupPhasesForFormat(
     format,
     teamAName,
     teamBName,
-    firstTeam
+    firstTeam,
+    customTiming
   );
   const [phaseIndex, setPhaseIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(
@@ -1087,7 +1103,8 @@ function WarmupTimer({
       format,
       teamAName,
       teamBName,
-      firstTeam
+      firstTeam,
+      customTiming
     );
     if (nextPhases.length === 0) {
       setPhaseIndex(0);
@@ -1103,9 +1120,16 @@ function WarmupTimer({
 
   useEffect(() => {
     goToPhase(0, false);
-    // Reset when format, names, or order change — always start paused.
+    // Reset when format, names, timing, or order change — always start paused.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [format, teamAName, teamBName, firstTeam]);
+  }, [
+    format,
+    teamAName,
+    teamBName,
+    firstTeam,
+    hittingMinutes,
+    servingMinutes,
+  ]);
 
   useEffect(() => {
     if (!running || phases.length === 0) return;

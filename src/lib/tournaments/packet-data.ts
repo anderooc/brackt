@@ -511,7 +511,10 @@ export async function gatherPacketData(
       setStartingScore: tournament.setStartingScore,
       setTargetScore: tournament.setTargetScore,
       tiebreakTargetScore: tournament.tiebreakTargetScore,
-      warmupFormatLabel: formatWarmupFormatLabel(tournament.warmupFormat),
+      warmupFormatLabel: formatWarmupFormatLabel(tournament.warmupFormat, {
+        hittingMinutes: tournament.warmupHittingMinutes ?? 3,
+        servingMinutes: tournament.warmupServingMinutes ?? 1,
+      }),
       tiebreakCriteria,
     },
     bracketRules: hasBracketPlay

@@ -209,8 +209,44 @@ export default function PoolSettingsScreen() {
           <OptionList
             options={WARMUP_FORMAT_OPTIONS}
             value={draft.warmupFormat}
-            onChange={(warmupFormat) => edit({ warmupFormat })}
+            onChange={(warmupFormat) =>
+              edit({
+                warmupFormat,
+                ...(warmupFormat === "custom"
+                  ? {
+                      warmupHittingMinutes:
+                        draft.warmupHittingMinutes ?? 3,
+                      warmupServingMinutes:
+                        draft.warmupServingMinutes ?? 1,
+                    }
+                  : {}),
+              })
+            }
           />
+          {draft.warmupFormat === "custom" ? (
+            <ListGroup>
+              <StepperRow
+                label="Hitting minutes"
+                description="Per team, before serves."
+                value={draft.warmupHittingMinutes ?? 3}
+                min={0}
+                max={30}
+                onChange={(value) =>
+                  edit({ warmupHittingMinutes: value ?? 3 })
+                }
+              />
+              <StepperRow
+                label="Serving minutes"
+                description="Per team, after hitting."
+                value={draft.warmupServingMinutes ?? 1}
+                min={0}
+                max={15}
+                onChange={(value) =>
+                  edit({ warmupServingMinutes: value ?? 1 })
+                }
+              />
+            </ListGroup>
+          ) : null}
         </Section>
 
         <Section

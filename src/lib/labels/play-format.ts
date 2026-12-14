@@ -35,7 +35,7 @@ export function isCreatablePlayFormat(
 }
 
 const PLAY_FORMAT_LABELS: Record<PlayFormat, string> = {
-  pool_to_bracket: "Group play to bracket",
+  pool_to_bracket: "Pool play to bracket",
   single_elimination: "Single elimination",
   double_elimination: "Double elimination",
 };

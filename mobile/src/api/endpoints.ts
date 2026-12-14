@@ -942,6 +942,8 @@ export function updateTournamentPoolSettings(
       setTargetScore: body.setTargetScore,
       tiebreakTargetScore: body.tiebreakTargetScore,
       warmupFormat: body.warmupFormat,
+      warmupHittingMinutes: body.warmupHittingMinutes,
+      warmupServingMinutes: body.warmupServingMinutes,
       poolTiebreakCriteria: body.poolTiebreakCriteria,
     },
   });

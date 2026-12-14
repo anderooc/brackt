@@ -412,6 +412,8 @@ export async function updateTournamentMatchFormat(
     setTargetScore: number;
     tiebreakTargetScore: number;
     warmupFormat: string;
+    warmupHittingMinutes?: number | null;
+    warmupServingMinutes?: number | null;
     poolTiebreakCriteria: string[];
   }
 ) {
@@ -432,6 +434,8 @@ export async function updateTournamentMatchFormat(
     return { error: "Only the organizer can change the match format" };
   }
 
+  const isCustom = parsed.data.warmupFormat === "custom";
+
   await db
     .update(tournaments)
     .set({
@@ -440,6 +444,12 @@ export async function updateTournamentMatchFormat(
       setTargetScore: parsed.data.setTargetScore,
       tiebreakTargetScore: parsed.data.tiebreakTargetScore,
       warmupFormat: parsed.data.warmupFormat,
+      warmupHittingMinutes: isCustom
+        ? (parsed.data.warmupHittingMinutes ?? null)
+        : null,
+      warmupServingMinutes: isCustom
+        ? (parsed.data.warmupServingMinutes ?? null)
+        : null,
       poolTiebreakCriteria: parsed.data.poolTiebreakCriteria,
       poolSettingsSavedAt: new Date(),
       updatedAt: new Date(),
@@ -598,7 +608,7 @@ export async function addDivision(tournamentId: string, formData: FormData) {
   return addDivisions(tournamentId, formData);
 }
 
-/** Create one or more pools; optional courtIds are assigned to every new pool. */
+/** Create one or more pools; optional per-pool courtIds via `courtId.<index>`. */
 export async function addDivisions(tournamentId: string, formData: FormData) {
   const user = await requireUser();
 
@@ -663,15 +673,15 @@ export async function addDivisions(tournamentId: string, formData: FormData) {
 
   const playFormat = tournament.playFormat ?? "pool_to_bracket";
 
-  const courtIds = [
+  const courtIdsByPool = normalizedNames.map((_, index) => [
     ...new Set(
       formData
-        .getAll("courtId")
+        .getAll(`courtId.${index}`)
         .filter((value): value is string => typeof value === "string")
         .map((value) => value.trim())
         .filter(Boolean)
     ),
-  ];
+  ]);
 
   const inserted = await db
     .insert(divisions)
@@ -694,17 +704,17 @@ export async function addDivisions(tournamentId: string, formData: FormData) {
   }
 
   let warning: string | undefined;
-  if (courtIds.length > 0) {
-    for (const row of inserted) {
-      const assignResult = await setCourtsForDivision(
-        tournamentId,
-        row.id,
-        courtIds
-      );
-      if (assignResult && "error" in assignResult && assignResult.error) {
-        warning = assignResult.error;
-        break;
-      }
+  for (let index = 0; index < inserted.length; index += 1) {
+    const courtIds = courtIdsByPool[index] ?? [];
+    if (courtIds.length === 0) continue;
+    const assignResult = await setCourtsForDivision(
+      tournamentId,
+      inserted[index]!.id,
+      courtIds
+    );
+    if (assignResult && "error" in assignResult && assignResult.error) {
+      warning = assignResult.error;
+      break;
     }
   }
 

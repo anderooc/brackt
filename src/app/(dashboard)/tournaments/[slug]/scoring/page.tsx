@@ -233,6 +233,8 @@ export default async function ScoringPage({ params }: Props) {
                   setTargetScore={tournament.setTargetScore}
                   tiebreakTargetScore={tournament.tiebreakTargetScore}
                   warmupFormat={tournament.warmupFormat}
+                  warmupHittingMinutes={tournament.warmupHittingMinutes}
+                  warmupServingMinutes={tournament.warmupServingMinutes}
                 />
               ))}
             </div>
@@ -258,6 +260,8 @@ export default async function ScoringPage({ params }: Props) {
                   setTargetScore={tournament.setTargetScore}
                   tiebreakTargetScore={tournament.tiebreakTargetScore}
                   warmupFormat={tournament.warmupFormat}
+                  warmupHittingMinutes={tournament.warmupHittingMinutes}
+                  warmupServingMinutes={tournament.warmupServingMinutes}
                 />
               ))}
             </div>
@@ -283,6 +287,8 @@ export default async function ScoringPage({ params }: Props) {
                   setTargetScore={tournament.setTargetScore}
                   tiebreakTargetScore={tournament.tiebreakTargetScore}
                   warmupFormat={tournament.warmupFormat}
+                  warmupHittingMinutes={tournament.warmupHittingMinutes}
+                  warmupServingMinutes={tournament.warmupServingMinutes}
                 />
               ))}
             </div>

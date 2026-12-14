@@ -100,6 +100,8 @@ export async function duplicateTournamentAsDraftWithDb(
         bracketSetStartingScore: source.bracketSetStartingScore,
         playFormat: source.playFormat,
         warmupFormat: source.warmupFormat,
+        warmupHittingMinutes: source.warmupHittingMinutes,
+        warmupServingMinutes: source.warmupServingMinutes,
         poolTiebreakCriteria: source.poolTiebreakCriteria,
         bracketCount: source.bracketCount,
         goldTeamCount: source.goldTeamCount,

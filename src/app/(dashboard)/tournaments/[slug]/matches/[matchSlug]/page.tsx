@@ -256,6 +256,8 @@ export default async function MatchPage({ params }: Props) {
           setTargetScore: tournament.setTargetScore,
           tiebreakTargetScore: tournament.tiebreakTargetScore,
           warmupFormat: tournament.warmupFormat,
+          warmupHittingMinutes: tournament.warmupHittingMinutes ?? null,
+          warmupServingMinutes: tournament.warmupServingMinutes ?? null,
         }}
         courts={tournamentCourts}
         canScore={canScore}

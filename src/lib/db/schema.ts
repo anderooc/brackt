@@ -160,6 +160,7 @@ export const matchFormatEnum = pgEnum("match_format", [
 export const warmupFormatEnum = pgEnum("warmup_format", [
   "none",
   "three_three_one",
+  "custom",
 ]);
 
 export const teamMemberRoleEnum = pgEnum("team_member_role", [
@@ -469,6 +470,10 @@ export const tournaments = pgTable("tournaments", {
   warmupFormat: warmupFormatEnum("warmup_format")
     .default("three_three_one")
     .notNull(),
+  /** Per-team hitting minutes when warmupFormat is custom. */
+  warmupHittingMinutes: integer("warmup_hitting_minutes"),
+  /** Per-team serving minutes when warmupFormat is custom. */
+  warmupServingMinutes: integer("warmup_serving_minutes"),
   /**
    * Ordered criteria for pool standings/seeding tiebreaks.
    * Default: match record → set record → point diff → head-to-head.

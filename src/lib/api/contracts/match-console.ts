@@ -22,7 +22,7 @@ export type MatchConsoleMatchFormat =
   | "best_of_2"
   | "two_with_tiebreak";
 
-export type MatchConsoleWarmupFormat = "none" | "three_three_one";
+export type MatchConsoleWarmupFormat = "none" | "three_three_one" | "custom";
 
 export type MatchConsolePhase =
   | "upcoming"
@@ -116,6 +116,8 @@ export interface MatchConsoleContract {
     setTargetScore: number;
     tiebreakTargetScore: number;
     warmupFormat: MatchConsoleWarmupFormat;
+    warmupHittingMinutes: number | null;
+    warmupServingMinutes: number | null;
   };
   scoreState: MatchConsoleScoreState;
   crew: MatchConsoleRefCrewState;

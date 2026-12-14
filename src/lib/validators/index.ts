@@ -246,9 +246,23 @@ const updateMatchFormatBaseSchema = z.object({
     .int()
     .min(5, "Tiebreak target must be at least 5")
     .max(30, "Tiebreak target is too high"),
-  warmupFormat: z.enum(["none", "three_three_one"], {
+  warmupFormat: z.enum(["none", "three_three_one", "custom"], {
     message: "Choose a warmup format",
   }),
+  warmupHittingMinutes: z
+    .number()
+    .int()
+    .min(0, "Hitting minutes can't be negative")
+    .max(30, "Hitting minutes are too high")
+    .nullable()
+    .optional(),
+  warmupServingMinutes: z
+    .number()
+    .int()
+    .min(0, "Serving minutes can't be negative")
+    .max(15, "Serving minutes are too high")
+    .nullable()
+    .optional(),
   poolTiebreakCriteria: z
     .array(z.enum(["match_record", "set_record", "point_diff", "head_to_head"]))
     .min(1, "Select at least one tie-break criterion"),
@@ -266,7 +280,23 @@ export const updateMatchFormatSchema = updateMatchFormatBaseSchema
   .refine((v) => new Set(v.poolTiebreakCriteria).size === v.poolTiebreakCriteria.length, {
     path: ["poolTiebreakCriteria"],
     message: "Tie-break criteria must be unique",
-  });
+  })
+  .refine(
+    (v) => {
+      if (v.warmupFormat !== "custom") return true;
+      const hitting = v.warmupHittingMinutes;
+      const serving = v.warmupServingMinutes;
+      return (
+        typeof hitting === "number" &&
+        typeof serving === "number" &&
+        hitting + serving > 0
+      );
+    },
+    {
+      path: ["warmupHittingMinutes"],
+      message: "Set hitting and serving minutes for a custom warmup",
+    }
+  );
 
 export type SignUpInput = z.infer<typeof signUpSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

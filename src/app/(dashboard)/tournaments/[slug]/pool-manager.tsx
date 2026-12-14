@@ -31,7 +31,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus, Pencil, X } from "lucide-react";
+import { ChevronDown, Plus, Pencil, X } from "lucide-react";
 import {
   addDivisions,
   removeDivision,
@@ -132,6 +132,10 @@ export function PoolManager({
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [addNames, setAddNames] = useState<string[]>([""]);
+  const [addCourtIds, setAddCourtIds] = useState<Set<string>[]>(() => [
+    new Set(),
+  ]);
+  const [addCourtsOpen, setAddCourtsOpen] = useState<boolean[]>([false]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Division | null>(null);
@@ -142,6 +146,7 @@ export function PoolManager({
   const [assignedCourtIds, setAssignedCourtIds] = useState<Set<string>>(
     () => new Set()
   );
+  const [editCourtsOpen, setEditCourtsOpen] = useState(false);
   const [removingDivisionId, setRemovingDivisionId] = useState<string | null>(
     null
   );
@@ -196,7 +201,29 @@ export function PoolManager({
         1
       )
     );
+    setAddCourtIds([new Set()]);
+    setAddCourtsOpen([false]);
     setShowForm(true);
+  }
+
+  function resetAddForm() {
+    setShowForm(false);
+    setError(null);
+    setAddNames([""]);
+    setAddCourtIds([new Set()]);
+    setAddCourtsOpen([false]);
+  }
+
+  function toggleAddCourt(poolIndex: number, courtId: string) {
+    setAddCourtIds((prev) =>
+      prev.map((ids, index) => {
+        if (index !== poolIndex) return ids;
+        const next = new Set(ids);
+        if (next.has(courtId)) next.delete(courtId);
+        else next.add(courtId);
+        return next;
+      })
+    );
   }
 
   useEffect(() => {
@@ -250,6 +277,7 @@ export function PoolManager({
   function openEditDialog(div: Division) {
     setEditing(div);
     setEditError(null);
+    setEditCourtsOpen(false);
     setAssignedCourtIds(
       new Set(
         tournamentCourts
@@ -284,8 +312,7 @@ export function PoolManager({
     if ("success" in result && result.success && "id" in result) {
       setHighlightDivisionId(result.id);
       setPendingAddedDivisionId(result.id);
-      setShowForm(false);
-      setAddNames([""]);
+      resetAddForm();
       if ("warning" in result && typeof result.warning === "string") {
         toast.warning(result.warning);
       }
@@ -409,6 +436,13 @@ export function PoolManager({
             {divisions.map((div) => {
               const isRemoving = removingDivisionId === div.id;
               const isHighlighted = highlightDivisionId === div.id;
+              const poolCourts = tournamentCourts.filter((court) =>
+                court.divisionIds.includes(div.id)
+              );
+              const courtLine =
+                poolCourts.length > 0
+                  ? poolCourts.map((court) => court.name).join(" · ")
+                  : null;
               return (
                 <Card
                   key={div.id}
@@ -456,6 +490,11 @@ export function PoolManager({
                         </div>
                       )}
                     </div>
+                    {courtLine ? (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {courtLine}
+                      </p>
+                    ) : null}
                   </CardHeader>
                   {isRemoving && (
                     <div
@@ -553,113 +592,159 @@ export function PoolManager({
                         1
                       )[0];
                       setAddNames((prev) => [...prev, next ?? ""]);
+                      setAddCourtIds((prev) => [...prev, new Set()]);
+                      setAddCourtsOpen((prev) => [...prev, false]);
                     }}
                   >
                     <Plus className="mr-1 h-3.5 w-3.5" />
                     Add another
                   </Button>
                 </div>
-                <div className="space-y-2">
-                  {addNames.map((name, index) => (
-                    <div key={`add-pool-name-${index}`} className="flex gap-2">
-                      <Input
-                        id={index === 0 ? "div-name" : undefined}
-                        name="name"
-                        value={name}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setAddNames((prev) =>
-                            prev.map((entry, entryIndex) =>
-                              entryIndex === index ? value : entry
-                            )
-                          );
-                        }}
-                        placeholder={
-                          suggestPoolNames(gender, [], index + 1)[index] ??
-                          poolNamePlaceholder
-                        }
-                        required
-                        aria-label={`Pool name ${index + 1}`}
-                      />
-                      {addNames.length > 1 ? (
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          className="shrink-0"
-                          aria-label={`Remove pool name ${index + 1}`}
-                          onClick={() => {
-                            setAddNames((prev) =>
-                              prev.filter(
-                                (_, entryIndex) => entryIndex !== index
-                              )
-                            );
-                          }}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </Button>
-                      ) : null}
-                    </div>
-                  ))}
+                <div className="space-y-3">
+                  {addNames.map((name, index) => {
+                    const selectedCourts = addCourtIds[index] ?? new Set();
+                    const courtsOpen = addCourtsOpen[index] ?? false;
+                    const selectedCount = selectedCourts.size;
+                    return (
+                      <div
+                        key={`add-pool-name-${index}`}
+                        className="space-y-1.5 rounded-md border border-border/70 p-2.5"
+                      >
+                        <div className="flex gap-2">
+                          <Input
+                            id={index === 0 ? "div-name" : undefined}
+                            name="name"
+                            value={name}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setAddNames((prev) =>
+                                prev.map((entry, entryIndex) =>
+                                  entryIndex === index ? value : entry
+                                )
+                              );
+                            }}
+                            placeholder={
+                              suggestPoolNames(gender, [], index + 1)[index] ??
+                              poolNamePlaceholder
+                            }
+                            required
+                            aria-label={`Pool name ${index + 1}`}
+                          />
+                          {addNames.length > 1 ? (
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              className="shrink-0"
+                              aria-label={`Remove pool name ${index + 1}`}
+                              onClick={() => {
+                                setAddNames((prev) =>
+                                  prev.filter(
+                                    (_, entryIndex) => entryIndex !== index
+                                  )
+                                );
+                                setAddCourtIds((prev) =>
+                                  prev.filter(
+                                    (_, entryIndex) => entryIndex !== index
+                                  )
+                                );
+                                setAddCourtsOpen((prev) =>
+                                  prev.filter(
+                                    (_, entryIndex) => entryIndex !== index
+                                  )
+                                );
+                              }}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : null}
+                        </div>
+                        {[...selectedCourts].map((courtId) => (
+                          <input
+                            key={`${index}-${courtId}`}
+                            type="hidden"
+                            name={`courtId.${index}`}
+                            value={courtId}
+                          />
+                        ))}
+                        {tournamentCourts.length > 0 ? (
+                          <div className="space-y-1.5">
+                            <button
+                              type="button"
+                              className="flex w-full items-center justify-between gap-2 rounded-md px-1 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                              aria-expanded={courtsOpen}
+                              onClick={() => {
+                                setAddCourtsOpen((prev) =>
+                                  prev.map((open, entryIndex) =>
+                                    entryIndex === index ? !open : open
+                                  )
+                                );
+                              }}
+                            >
+                              <span>
+                                Courts
+                                {selectedCount > 0
+                                  ? ` · ${selectedCount} selected`
+                                  : " · optional"}
+                              </span>
+                              <ChevronDown
+                                className={cn(
+                                  "h-3.5 w-3.5 shrink-0 transition-transform",
+                                  courtsOpen && "rotate-180"
+                                )}
+                              />
+                            </button>
+                            {courtsOpen ? (
+                              <div className="max-h-36 space-y-2 overflow-y-auto rounded-md border border-border bg-muted/20 p-2.5">
+                                {tournamentCourts.map((court) => {
+                                  const otherLabels = court.divisionIds
+                                    .map((did) => divisionNameFor(did))
+                                    .filter((n): n is string => Boolean(n));
+                                  const otherSummary =
+                                    otherLabels.length > 0
+                                      ? otherLabels.join(", ")
+                                      : null;
+                                  return (
+                                    <label
+                                      key={court.id}
+                                      className="flex cursor-pointer items-start gap-2 text-sm"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        className="mt-0.5 size-4 shrink-0 rounded border-input"
+                                        checked={selectedCourts.has(court.id)}
+                                        onChange={() =>
+                                          toggleAddCourt(index, court.id)
+                                        }
+                                      />
+                                      <span>
+                                        <span className="font-medium">
+                                          {court.name}
+                                          {court.location ? (
+                                            <span className="font-normal text-muted-foreground">
+                                              {" "}
+                                              · {court.location}
+                                            </span>
+                                          ) : null}
+                                        </span>
+                                        {otherSummary ? (
+                                          <span className="block text-xs text-muted-foreground">
+                                            Also in: {otherSummary}
+                                          </span>
+                                        ) : null}
+                                      </span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-              {tournamentCourts.length > 0 ? (
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">
-                    Courts for{" "}
-                    {addNames.filter((name) => name.trim()).length > 1
-                      ? "these pools"
-                      : "this pool"}{" "}
-                    <span className="font-normal text-muted-foreground">
-                      (optional)
-                    </span>
-                  </legend>
-                  <p className="text-xs text-muted-foreground">
-                    Select existing courts to assign now. A court can belong to
-                    multiple pools.
-                  </p>
-                  <div className="max-h-40 space-y-2 overflow-y-auto rounded-md border border-border p-3">
-                    {tournamentCourts.map((court) => {
-                      const otherLabels = court.divisionIds
-                        .map((did) => divisionNameFor(did))
-                        .filter((n): n is string => Boolean(n));
-                      const otherSummary =
-                        otherLabels.length > 0
-                          ? otherLabels.join(", ")
-                          : null;
-                      return (
-                        <label
-                          key={court.id}
-                          className="flex cursor-pointer items-start gap-2 text-sm"
-                        >
-                          <input
-                            type="checkbox"
-                            name="courtId"
-                            value={court.id}
-                            className="mt-0.5 size-4 shrink-0 rounded border-input"
-                          />
-                          <span>
-                            <span className="font-medium">
-                              {court.name}
-                              {court.location ? (
-                                <span className="font-normal text-muted-foreground">
-                                  {" "}
-                                  · {court.location}
-                                </span>
-                              ) : null}
-                            </span>
-                            {otherSummary ? (
-                              <span className="block text-xs text-muted-foreground">
-                                Also in: {otherSummary}
-                              </span>
-                            ) : null}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              ) : null}
               {error && (
                 <p className="text-sm text-destructive">{error}</p>
               )}
@@ -694,11 +779,7 @@ export function PoolManager({
                   type="button"
                   variant="ghost"
                   disabled={loading}
-                  onClick={() => {
-                    setShowForm(false);
-                    setError(null);
-                    setAddNames([""]);
-                  }}
+                  onClick={resetAddForm}
                 >
                   Cancel
                 </Button>
@@ -752,60 +833,82 @@ export function PoolManager({
                 />
               </div>
               {tournamentCourts.length > 0 && (
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">Courts for this pool</legend>
-                  <p className="text-xs text-muted-foreground">
-                    Shared courts have no pool here or elsewhere. A court can
-                    belong to multiple pools at once.
-                  </p>
-                  <div className="max-h-40 space-y-2 overflow-y-auto rounded-md border border-border p-3">
-                    {tournamentCourts.map((court) => {
-                      const otherLabels = court.divisionIds
-                        .filter((did) => did !== editing.id)
-                        .map((did) => divisionNameFor(did))
-                        .filter((n): n is string => Boolean(n));
-                      const otherSummary =
-                        otherLabels.length > 0
-                          ? otherLabels.join(", ")
-                          : null;
-                      return (
-                        <label
-                          key={court.id}
-                          className="flex cursor-pointer items-start gap-2 text-sm"
-                        >
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 size-4 shrink-0 rounded border-input"
-                            checked={assignedCourtIds.has(court.id)}
-                            onChange={() => {
-                              setAssignedCourtIds((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(court.id)) next.delete(court.id);
-                                else next.add(court.id);
-                                return next;
-                              });
-                            }}
-                          />
-                          <span>
-                            <span className="font-medium">
-                              {court.name}
-                              {court.location ? (
-                                <span className="font-normal text-muted-foreground">
-                                  {" "}· {court.location}
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-2 rounded-md py-1 text-left text-sm font-medium transition-colors hover:text-foreground"
+                    aria-expanded={editCourtsOpen}
+                    onClick={() => setEditCourtsOpen((open) => !open)}
+                  >
+                    <span>
+                      Courts
+                      {assignedCourtIds.size > 0
+                        ? ` · ${assignedCourtIds.size} selected`
+                        : " · optional"}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                        editCourtsOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+                  {editCourtsOpen ? (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        A court can belong to multiple pools at once.
+                      </p>
+                      <div className="max-h-40 space-y-2 overflow-y-auto rounded-md border border-border p-3">
+                        {tournamentCourts.map((court) => {
+                          const otherLabels = court.divisionIds
+                            .filter((did) => did !== editing.id)
+                            .map((did) => divisionNameFor(did))
+                            .filter((n): n is string => Boolean(n));
+                          const otherSummary =
+                            otherLabels.length > 0
+                              ? otherLabels.join(", ")
+                              : null;
+                          return (
+                            <label
+                              key={court.id}
+                              className="flex cursor-pointer items-start gap-2 text-sm"
+                            >
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 size-4 shrink-0 rounded border-input"
+                                checked={assignedCourtIds.has(court.id)}
+                                onChange={() => {
+                                  setAssignedCourtIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(court.id)) next.delete(court.id);
+                                    else next.add(court.id);
+                                    return next;
+                                  });
+                                }}
+                              />
+                              <span>
+                                <span className="font-medium">
+                                  {court.name}
+                                  {court.location ? (
+                                    <span className="font-normal text-muted-foreground">
+                                      {" "}
+                                      · {court.location}
+                                    </span>
+                                  ) : null}
                                 </span>
-                              ) : null}
-                            </span>
-                            {otherSummary && (
-                              <span className="block text-xs text-muted-foreground">
-                                Also in: {otherSummary}
+                                {otherSummary && (
+                                  <span className="block text-xs text-muted-foreground">
+                                    Also in: {otherSummary}
+                                  </span>
+                                )}
                               </span>
-                            )}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
               )}
               </fieldset>
               {editError && (

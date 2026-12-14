@@ -64,6 +64,8 @@ interface MatchFormatProps {
   setTargetScore: number;
   tiebreakTargetScore: number;
   warmupFormat: WarmupFormat;
+  warmupHittingMinutes?: number | null;
+  warmupServingMinutes?: number | null;
 }
 
 export function ScoringCard({
@@ -74,6 +76,8 @@ export function ScoringCard({
   setTargetScore,
   tiebreakTargetScore,
   warmupFormat,
+  warmupHittingMinutes = null,
+  warmupServingMinutes = null,
 }: {
   match: ScoringMatch;
   canScore: boolean;
@@ -141,7 +145,10 @@ export function ScoringCard({
         <p className="text-xs text-muted-foreground">
           {match.courtName && `${match.courtName}`}
           {match.scheduledTime && (() => {
-            const warmupMinutes = warmupMinutesForFormat(warmupFormat);
+            const warmupMinutes = warmupMinutesForFormat(warmupFormat, {
+              hittingMinutes: warmupHittingMinutes ?? 3,
+              servingMinutes: warmupServingMinutes ?? 1,
+            });
             const warmupTime =
               warmupMinutes > 0
                 ? new Date(
