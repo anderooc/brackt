@@ -45,6 +45,7 @@ export async function TournamentSetupPanel({
     await Promise.all([
       db
         .select({
+          date: tournaments.date,
           playFormat: tournaments.playFormat,
           registrationCapacity: tournaments.registrationCapacity,
           registrationDeadline: tournaments.registrationDeadline,
@@ -137,6 +138,7 @@ export async function TournamentSetupPanel({
     <div className={emptySetup ? "space-y-4" : "space-y-10"}>
       <RegistrationAvailabilityForm
         tournamentId={tournamentId}
+        tournamentDate={tournamentRow?.date ?? ""}
         initialCapacity={tournamentRow?.registrationCapacity ?? null}
         initialDeadline={
           tournamentRow?.registrationDeadline?.toISOString() ?? null

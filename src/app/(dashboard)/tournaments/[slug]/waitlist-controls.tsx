@@ -21,9 +21,11 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { DateTimePickerField } from "@/components/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ViewportSplit } from "@/components/layout/viewport-split";
+import { nightBeforeUtcDeadline } from "@/lib/date-iso";
 import { cn } from "@/lib/utils";
 import {
   promoteNextWaitlistedTeam,
@@ -40,8 +42,23 @@ export type OrganizerWaitlistRow = {
   eligible: boolean;
 };
 
-function utcInputValue(deadline: string | null): string {
+function utcDeadlineInputValue(deadline: string | null): string {
   return deadline ? deadline.slice(0, 16) : "";
+}
+
+/** Saved deadline, or night-before default so time can be edited immediately. */
+function initialDeadlineInputValue(
+  initialDeadline: string | null,
+  tournamentDate: string
+): string {
+  if (initialDeadline) return utcDeadlineInputValue(initialDeadline);
+  return nightBeforeUtcDeadline(tournamentDate);
+}
+
+function parseCapacityInput(capacity: string): number | null {
+  if (capacity.trim() === "") return null;
+  const value = Number(capacity);
+  return Number.isFinite(value) ? value : null;
 }
 
 function utcDisplay(value: string): string {
@@ -55,30 +72,43 @@ function utcDisplay(value: string): string {
 function useAvailabilityForm(
   tournamentId: string,
   initialCapacity: number | null,
-  initialDeadline: string | null
+  initialDeadline: string | null,
+  tournamentDate: string
 ) {
   const router = useRouter();
-  const [capacity, setCapacity] = useState(initialCapacity?.toString() ?? "");
-  const [deadline, setDeadline] = useState(utcInputValue(initialDeadline));
+  const loadedCapacity = initialCapacity?.toString() ?? "";
+  const loadedDeadline = initialDeadlineInputValue(
+    initialDeadline,
+    tournamentDate
+  );
+  const [capacity, setCapacity] = useState(loadedCapacity);
+  const [deadline, setDeadline] = useState(loadedDeadline);
+  const [baselineCapacity, setBaselineCapacity] = useState(loadedCapacity);
+  const [baselineDeadline, setBaselineDeadline] = useState(loadedDeadline);
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
+  const isDirty =
+    capacity !== baselineCapacity || deadline !== baselineDeadline;
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isPending) return;
+    if (isPending || !isDirty) return;
     setIsPending(true);
     setMessage(null);
     try {
       const result = await updateTournamentRegistrationAvailability(
         tournamentId,
         {
-          capacity: capacity === "" ? null : Number(capacity),
+          capacity: parseCapacityInput(capacity),
           deadline: deadline === "" ? null : `${deadline}:00Z`,
         }
       );
       if ("error" in result) {
         setMessage(result.error ?? "Registration availability could not be saved.");
       } else {
+        setBaselineCapacity(capacity);
+        setBaselineDeadline(deadline);
         setMessage("Registration availability saved.");
         startTransition(() => router.refresh());
       }
@@ -89,17 +119,27 @@ function useAvailabilityForm(
     }
   }
   return {
-    capacity, deadline, isPending, message, save, setCapacity, setDeadline,
+    capacity,
+    deadline,
+    isDirty,
+    isPending,
+    message,
+    save,
+    setCapacity,
+    setDeadline,
   };
 }
 
 export function RegistrationAvailabilityForm({
   tournamentId,
+  tournamentDate,
   initialCapacity,
   initialDeadline,
   canEdit,
 }: {
   tournamentId: string;
+  /** Tournament calendar date (`YYYY-MM-DD`) for the night-before default. */
+  tournamentDate: string;
   initialCapacity: number | null;
   initialDeadline: string | null;
   canEdit: boolean;
@@ -107,7 +147,8 @@ export function RegistrationAvailabilityForm({
   const form = useAvailabilityForm(
     tournamentId,
     initialCapacity,
-    initialDeadline
+    initialDeadline,
+    tournamentDate
   );
 
   return (
@@ -117,8 +158,8 @@ export function RegistrationAvailabilityForm({
           Registration availability
         </h2>
         <p className="text-sm text-muted-foreground">
-          Leave capacity blank for unlimited registration. Leave the deadline
-          blank for no deadline.
+          Leave capacity blank for unlimited registration. Deadline defaults to
+          23:59 UTC the night before the tournament — clear it for no deadline.
         </p>
       </div>
       <AvailabilityInputs
@@ -128,14 +169,21 @@ export function RegistrationAvailabilityForm({
         setCapacity={form.setCapacity}
         setDeadline={form.setDeadline}
       />
-      {form.message && (
-        <p className="text-sm" role="status">
-          {form.message}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button
+          type="submit"
+          disabled={!canEdit || form.isPending || !form.isDirty}
+        >
+          {form.isPending ? "Saving..." : "Save availability"}
+        </Button>
+        <p
+          className="min-h-5 flex-1 text-sm leading-5"
+          role="status"
+          aria-live="polite"
+        >
+          {form.message ?? ""}
         </p>
-      )}
-      <Button type="submit" disabled={!canEdit || form.isPending}>
-        {form.isPending ? "Saving..." : "Save availability"}
-      </Button>
+      </div>
     </form>
   );
 }
@@ -169,17 +217,18 @@ function AvailabilityInputs({
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="registration-deadline">Deadline (UTC)</Label>
-        <Input
+        <DateTimePickerField
           id="registration-deadline"
-          type="datetime-local"
-          step={60}
+          label="Deadline (UTC)"
           value={deadline}
-          onChange={(event) => setDeadline(event.target.value)}
+          onChange={setDeadline}
           disabled={disabled}
+          placement="top"
+          rangeFromDates={deadline ? [deadline.slice(0, 10)] : []}
+          emptyLabel="No deadline"
         />
         <p className="text-xs text-muted-foreground">
-          Enter the exact deadline in Coordinated Universal Time (UTC).
+          Date and time are in Coordinated Universal Time (UTC).
         </p>
       </div>
     </div>

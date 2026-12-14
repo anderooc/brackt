@@ -35,6 +35,17 @@ export function toISODate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Default registration deadline: 23:59 UTC the calendar night before
+ * the tournament date. Returns `YYYY-MM-DDTHH:mm`, or "" if the date is invalid.
+ */
+export function nightBeforeUtcDeadline(tournamentDate: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tournamentDate)) return "";
+  const day = parseISODate(tournamentDate);
+  day.setDate(day.getDate() - 1);
+  return `${toISODate(day)}T23:59`;
+}
+
 /** Bounds for month/year dropdowns: current year through a few years ahead. */
 export function getCalendarMonthBounds(isoDates: string[] = []) {
   const today = todayISO();
