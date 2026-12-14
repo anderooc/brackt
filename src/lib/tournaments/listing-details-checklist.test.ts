@@ -65,8 +65,23 @@ describe("listing details checklist", () => {
       ),
       true
     );
+  });
+
+  it("detects a single flat cost for all teams", () => {
     assert.equal(
       descriptionMentionsEntryFees("Entry fee $100 per team. Doors open 8am."),
+      true
+    );
+    assert.equal(
+      descriptionMentionsEntryFees("Cost is $75 for all teams. Starts 9am."),
+      true
+    );
+    assert.equal(
+      descriptionMentionsEntryFees("Flat fee $50 every team. Doors open 8am."),
+      true
+    );
+    assert.equal(
+      descriptionMentionsEntryFees("Entry fee $100. Doors open 8am."),
       false
     );
   });

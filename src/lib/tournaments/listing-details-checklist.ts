@@ -39,7 +39,7 @@ export function descriptionMeetsMinLength(
   return (description?.trim().length ?? 0) >= LISTING_DESCRIPTION_MIN_LENGTH;
 }
 
-/** Heuristic: description mentions fees for first vs additional teams. */
+/** Heuristic: description mentions entry fees (flat or first vs additional). */
 export function descriptionMentionsEntryFees(
   description: string | null | undefined
 ): boolean {
@@ -62,13 +62,20 @@ export function descriptionMentionsEntryFees(
     (hasFeeWord || mentionsFirstTeam || mentionsAdditionalTeam);
   const hasPerTeamPricing =
     /per\s+team|\/\s*team|each\s+team/.test(text) && dollarAmounts.length >= 1;
+  const hasFlatAllTeamsPricing =
+    dollarAmounts.length >= 1 &&
+    hasFeeWord &&
+    /all\s+teams|every\s+team|same\s+(fee|price|cost)|flat\s+(fee|rate|price)/.test(
+      text
+    );
 
   return (
     (hasFeeWord || hasTwoTierPricing || hasPerTeamPricing) &&
     (hasFirstAndAdditional ||
       hasFirstTeamPrice ||
       hasTwoTierPricing ||
-      (hasPerTeamPricing && mentionsAdditionalTeam))
+      hasPerTeamPricing ||
+      hasFlatAllTeamsPricing)
   );
 }
 
