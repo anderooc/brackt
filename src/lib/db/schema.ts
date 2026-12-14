@@ -160,6 +160,7 @@ export const matchFormatEnum = pgEnum("match_format", [
 export const warmupFormatEnum = pgEnum("warmup_format", [
   "none",
   "three_three_one",
+  "three_three_one_shared",
   "custom",
 ]);
 
@@ -466,7 +467,10 @@ export const tournaments = pgTable("tournaments", {
   playFormat: divisionFormatEnum("play_format")
     .default("pool_to_bracket")
     .notNull(),
-  /** Warmup convention used between matches. three_three_one = 3-3-1-1 (8 min). */
+  /**
+   * Warmup convention used between matches.
+   * three_three_one = 3+1 each (8 min); three_three_one_shared = 3+3+1 (7 min).
+   */
   warmupFormat: warmupFormatEnum("warmup_format")
     .default("three_three_one")
     .notNull(),

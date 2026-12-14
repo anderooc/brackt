@@ -22,7 +22,11 @@ export type MatchConsoleMatchFormat =
   | "best_of_2"
   | "two_with_tiebreak";
 
-export type MatchConsoleWarmupFormat = "none" | "three_three_one" | "custom";
+export type MatchConsoleWarmupFormat =
+  | "none"
+  | "three_three_one"
+  | "three_three_one_shared"
+  | "custom";
 
 export type MatchConsolePhase =
   | "upcoming"

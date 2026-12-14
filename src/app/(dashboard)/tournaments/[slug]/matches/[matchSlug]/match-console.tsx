@@ -1182,6 +1182,9 @@ function WarmupTimer({
         };
       });
     })();
+  const sharedPhaseIndices = phases
+    .map((p, i) => (p.teamKey === "both" ? i : -1))
+    .filter((i) => i >= 0);
 
   function selectFirstTeam(team: WarmupTeamKey) {
     if (team === firstTeam) return;
@@ -1199,6 +1202,19 @@ function WarmupTimer({
       return;
     }
     goToPhase(phaseIndex + 1, running);
+  }
+
+  function phaseRowClass(index: number) {
+    const active = index === phaseIndex && !complete;
+    const done = index < phaseIndex || complete;
+    return cn(
+      "flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs sm:text-sm",
+      active
+        ? "border-primary/40 bg-primary/10 font-medium text-foreground"
+        : done
+          ? "border-border/50 bg-muted/40 text-muted-foreground"
+          : "border-border/50 text-muted-foreground"
+    );
   }
 
   return (
@@ -1247,37 +1263,52 @@ function WarmupTimer({
         )}
       </div>
 
-      <div className="grid w-full gap-2 sm:grid-cols-2">
-        {teamBlocks.map((block, blockIndex) => (
+      <div className="flex w-full flex-col gap-2">
+        <div className="grid w-full gap-2 sm:grid-cols-2">
+          {teamBlocks.map((block, blockIndex) => (
+            <div
+              key={block.key}
+              className={cn(
+                "rounded-md border border-border/70 p-2",
+                block.indices.includes(phaseIndex) && !complete
+                  ? "border-primary/40 bg-primary/5"
+                  : "bg-muted/20"
+              )}
+            >
+              <p className="mb-1.5 truncate text-xs font-medium">
+                {blockIndex === 0 ? "1st" : "2nd"} · {block.name}
+              </p>
+              <ol className="space-y-1">
+                {block.indices.map((i) => {
+                  const p = phases[i];
+                  return (
+                    <li key={`${p.label}-${i}`} className={phaseRowClass(i)}>
+                      <span className="capitalize">{p.activity}</span>
+                      <span className="tabular-nums">
+                        {formatCountdown(p.durationSeconds)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          ))}
+        </div>
+        {sharedPhaseIndices.length > 0 ? (
           <div
-            key={block.key}
             className={cn(
               "rounded-md border border-border/70 p-2",
-              block.indices.includes(phaseIndex) && !complete
+              sharedPhaseIndices.includes(phaseIndex) && !complete
                 ? "border-primary/40 bg-primary/5"
                 : "bg-muted/20"
             )}
           >
-            <p className="mb-1.5 truncate text-xs font-medium">
-              {blockIndex === 0 ? "1st" : "2nd"} · {block.name}
-            </p>
+            <p className="mb-1.5 text-xs font-medium">Shared</p>
             <ol className="space-y-1">
-              {block.indices.map((i) => {
+              {sharedPhaseIndices.map((i) => {
                 const p = phases[i];
-                const active = i === phaseIndex && !complete;
-                const done = i < phaseIndex || complete;
                 return (
-                  <li
-                    key={`${p.label}-${i}`}
-                    className={cn(
-                      "flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs sm:text-sm",
-                      active
-                        ? "border-primary/40 bg-primary/10 font-medium text-foreground"
-                        : done
-                          ? "border-border/50 bg-muted/40 text-muted-foreground"
-                          : "border-border/50 text-muted-foreground"
-                    )}
-                  >
+                  <li key={`${p.label}-${i}`} className={phaseRowClass(i)}>
                     <span className="capitalize">{p.activity}</span>
                     <span className="tabular-nums">
                       {formatCountdown(p.durationSeconds)}
@@ -1287,7 +1318,7 @@ function WarmupTimer({
               })}
             </ol>
           </div>
-        ))}
+        ) : null}
       </div>
 
       <div className="flex items-center gap-2">

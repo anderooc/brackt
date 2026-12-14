@@ -246,9 +246,12 @@ const updateMatchFormatBaseSchema = z.object({
     .int()
     .min(5, "Tiebreak target must be at least 5")
     .max(30, "Tiebreak target is too high"),
-  warmupFormat: z.enum(["none", "three_three_one", "custom"], {
-    message: "Choose a warmup format",
-  }),
+  warmupFormat: z.enum(
+    ["none", "three_three_one", "three_three_one_shared", "custom"],
+    {
+      message: "Choose a warmup format",
+    }
+  ),
   warmupHittingMinutes: z
     .number()
     .int()

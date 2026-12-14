@@ -421,7 +421,8 @@ export const MATCH_FORMAT_OPTIONS = [
 ] as const;
 
 export const WARMUP_FORMAT_OPTIONS = [
-  { value: "three_three_one", label: "3–3–1 warmup" },
+  { value: "three_three_one", label: "3+1 each" },
+  { value: "three_three_one_shared", label: "3+3+1 shared serve" },
   { value: "custom", label: "Custom warmup" },
   { value: "none", label: "No warmup" },
 ] as const;

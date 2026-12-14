@@ -159,7 +159,7 @@ export function PoolManager({
     null
   );
   const addDivisionToastIdRef = useRef<string | number | null>(null);
-  const pendingAddCountRef = useRef(1);
+  const [pendingAddCount, setPendingAddCount] = useState(1);
   const addFormRef = useRef<HTMLDivElement>(null);
   const poolNamePlaceholder = suggestPoolNames(gender, [], 1)[0] ?? "Pool A";
 
@@ -185,12 +185,12 @@ export function PoolManager({
     const isVisible = divisions.some((d) => d.id === pendingAddedDivisionId);
     if (!isVisible) return;
     toast.success(
-      pendingAddCountRef.current > 1 ? "Pools added" : "Pool added",
+      pendingAddCount > 1 ? "Pools added" : "Pool added",
       { id: addDivisionToastIdRef.current }
     );
     addDivisionToastIdRef.current = null;
     queueMicrotask(() => setPendingAddedDivisionId(null));
-  }, [divisions, pendingAddedDivisionId]);
+  }, [divisions, pendingAddedDivisionId, pendingAddCount]);
 
   function openAddForm() {
     setError(null);
@@ -289,7 +289,7 @@ export function PoolManager({
 
   async function handleAdd(formData: FormData) {
     const nameCount = addNames.map((name) => name.trim()).filter(Boolean).length;
-    pendingAddCountRef.current = Math.max(1, nameCount);
+    setPendingAddCount(Math.max(1, nameCount));
     setLoading(true);
     setError(null);
     addDivisionToastIdRef.current = toast.loading(
@@ -551,9 +551,7 @@ export function PoolManager({
             >
               <Spinner size={32} />
               <p className="text-center text-sm font-medium text-foreground drop-shadow-sm">
-                {pendingAddCountRef.current > 1
-                  ? "Adding pools…"
-                  : "Adding pool…"}
+                {pendingAddCount > 1 ? "Adding pools…" : "Adding pool…"}
               </p>
               <div
                 className="relative h-1 w-36 max-w-[85%] overflow-hidden rounded-full bg-muted/90 shadow-sm"
@@ -755,7 +753,7 @@ export function PoolManager({
                   aria-busy={loading}
                   aria-label={
                     loading
-                      ? pendingAddCountRef.current > 1
+                      ? pendingAddCount > 1
                         ? "Adding pools"
                         : "Adding pool"
                       : undefined
