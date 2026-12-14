@@ -27,7 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { MapPin, Navigation, Pencil, Plus, X } from "lucide-react";
-import { addCourt, removeCourt, updateCourt } from "../actions";
+import { addCourts, removeCourt, updateCourt } from "../actions";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -48,6 +48,25 @@ export interface CourtManagerCourt {
   divisionNames: string[];
 }
 
+/** Suggest the next unused "Court N" labels for the add form. */
+function suggestCourtNames(existingNames: string[], count: number): string[] {
+  const used = new Set(
+    existingNames.map((name) => name.trim().toLowerCase()).filter(Boolean)
+  );
+  const suggestions: string[] = [];
+  let index = 1;
+  while (suggestions.length < count) {
+    const candidate = `Court ${index}`;
+    const key = candidate.toLowerCase();
+    if (!used.has(key)) {
+      suggestions.push(candidate);
+      used.add(key);
+    }
+    index += 1;
+  }
+  return suggestions;
+}
+
 export function CourtManager({
   tournamentId,
   courts,
@@ -62,6 +81,7 @@ export function CourtManager({
   const router = useRouter();
   const locationListId = useId();
   const [showForm, setShowForm] = useState(false);
+  const [addNames, setAddNames] = useState<string[]>([""]);
   const [addLocation, setAddLocation] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +100,8 @@ export function CourtManager({
     null
   );
   const addCourtToastIdRef = useRef<string | number | null>(null);
+  const pendingAddCountRef = useRef(1);
+  const addFormRef = useRef<HTMLFormElement>(null);
 
   const groups = useMemo(() => groupCourtsByLocation(courts), [courts]);
   const existingLocations = useMemo(
@@ -106,10 +128,32 @@ export function CourtManager({
     if (pendingAddedCourtId == null || addCourtToastIdRef.current == null) return;
     const isVisible = courts.some((c) => c.id === pendingAddedCourtId);
     if (!isVisible) return;
-    toast.success("Court added", { id: addCourtToastIdRef.current });
+    toast.success(
+      pendingAddCountRef.current > 1 ? "Courts added" : "Court added",
+      { id: addCourtToastIdRef.current }
+    );
     addCourtToastIdRef.current = null;
     queueMicrotask(() => setPendingAddedCourtId(null));
   }, [courts, pendingAddedCourtId]);
+
+  function openAddForm() {
+    setEditingCourtId(null);
+    setError(null);
+    setAddLocation("");
+    setAddNames(suggestCourtNames(courts.map((court) => court.name), 1));
+    setShowForm(true);
+  }
+
+  useEffect(() => {
+    if (!showForm) return;
+    const frame = window.requestAnimationFrame(() => {
+      addFormRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [showForm]);
 
   useEffect(() => {
     if (removingCourtId == null) return;
@@ -140,15 +184,22 @@ export function CourtManager({
   }
 
   async function handleAdd(formData: FormData) {
+    const nameCount = addNames.map((name) => name.trim()).filter(Boolean).length;
+    pendingAddCountRef.current = Math.max(1, nameCount);
     setLoading(true);
     setError(null);
-    const toastId = toast.loading("Adding court...");
+    const toastId = toast.loading(
+      nameCount > 1 ? `Adding ${nameCount} courts...` : "Adding court..."
+    );
     addCourtToastIdRef.current = toastId;
-    const result = await addCourt(tournamentId, formData);
+    const result = await addCourts(tournamentId, formData);
     if (result?.error) {
       setError(result.error);
       setPendingAddedCourtId(null);
-      toast.error("Could not add court", { id: toastId });
+      toast.error(
+        nameCount > 1 ? "Could not add courts" : "Could not add court",
+        { id: toastId }
+      );
       addCourtToastIdRef.current = null;
       setLoading(false);
       return;
@@ -158,6 +209,7 @@ export function CourtManager({
       setPendingAddedCourtId(result.id);
       setShowForm(false);
       setAddLocation("");
+      setAddNames([""]);
       startTransition(() => {
         router.refresh();
       });
@@ -241,10 +293,7 @@ export function CourtManager({
                 variant="outline"
                 size={compactEmpty ? "sm" : "default"}
                 disabled={anyBusy}
-                onClick={() => {
-                  setEditingCourtId(null);
-                  setShowForm(true);
-                }}
+                onClick={openAddForm}
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Add Court
@@ -514,11 +563,7 @@ export function CourtManager({
               variant="outline"
               size="sm"
               disabled={anyBusy}
-              onClick={() => {
-                setEditingCourtId(null);
-                setError(null);
-                setShowForm(true);
-              }}
+              onClick={openAddForm}
             >
               <Plus className="mr-2 h-4 w-4" />
               Add Court
@@ -529,8 +574,9 @@ export function CourtManager({
 
       {showForm && (
         <form
+          ref={addFormRef}
           action={handleAdd}
-          className="relative space-y-3 overflow-hidden rounded-lg border border-border/80 bg-card/40 p-4"
+          className="relative space-y-3 overflow-hidden scroll-mt-6 rounded-lg border border-border/80 bg-card/40 p-4"
           style={{
             animation:
               "ui-enter-soft 300ms cubic-bezier(0.22, 1, 0.36, 1) both",
@@ -545,7 +591,9 @@ export function CourtManager({
             >
               <Spinner size={28} />
               <p className="text-center text-sm font-medium text-foreground drop-shadow-sm">
-                Adding court…
+                {addNames.filter((name) => name.trim()).length > 1
+                  ? "Adding courts…"
+                  : "Adding court…"}
               </p>
               <div
                 className="relative h-1 w-32 max-w-[80%] overflow-hidden rounded-full bg-muted/90 shadow-sm"
@@ -560,36 +608,88 @@ export function CourtManager({
             disabled={loading}
             className="min-w-0 space-y-3 border-0 p-0"
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="add-court-name">Court name</Label>
-                <Input
-                  id="add-court-name"
-                  name="name"
-                  placeholder="Court 1"
-                  maxLength={COURT_NAME_MAX_LENGTH}
-                  required
-                />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Court names</Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2"
+                  onClick={() => {
+                    const next = suggestCourtNames(
+                      [
+                        ...courts.map((court) => court.name),
+                        ...addNames,
+                      ],
+                      1
+                    )[0];
+                    setAddNames((prev) => [...prev, next ?? ""]);
+                  }}
+                >
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  Add another
+                </Button>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="add-court-location">
-                  Location / gym{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
-                </Label>
-                <Input
-                  id="add-court-location"
-                  name="location"
-                  value={addLocation}
-                  onChange={(e) => setAddLocation(e.target.value)}
-                  list={
-                    existingLocations.length > 0 ? locationListId : undefined
-                  }
-                  placeholder="e.g. Main Gym, Fieldhouse North"
-                  maxLength={COURT_LOCATION_MAX_LENGTH}
-                />
+              <div className="space-y-2">
+                {addNames.map((name, index) => (
+                  <div key={`add-court-name-${index}`} className="flex gap-2">
+                    <Input
+                      id={index === 0 ? "add-court-name" : undefined}
+                      name="name"
+                      value={name}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setAddNames((prev) =>
+                          prev.map((entry, entryIndex) =>
+                            entryIndex === index ? value : entry
+                          )
+                        );
+                      }}
+                      placeholder={`Court ${index + 1}`}
+                      maxLength={COURT_NAME_MAX_LENGTH}
+                      required
+                      aria-label={`Court name ${index + 1}`}
+                    />
+                    {addNames.length > 1 ? (
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        className="shrink-0"
+                        aria-label={`Remove court name ${index + 1}`}
+                        onClick={() => {
+                          setAddNames((prev) =>
+                            prev.filter((_, entryIndex) => entryIndex !== index)
+                          );
+                        }}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : null}
+                  </div>
+                ))}
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="add-court-location">
+                Location / gym{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional, shared)
+                </span>
+              </Label>
+              <Input
+                id="add-court-location"
+                name="location"
+                value={addLocation}
+                onChange={(e) => setAddLocation(e.target.value)}
+                list={
+                  existingLocations.length > 0 ? locationListId : undefined
+                }
+                placeholder="e.g. Main Gym, Fieldhouse North"
+                maxLength={COURT_LOCATION_MAX_LENGTH}
+              />
             </div>
 
             {existingLocations.length > 0 && (
@@ -619,7 +719,7 @@ export function CourtManager({
               <Label htmlFor="add-court-directions">
                 Directions / notes{" "}
                 <span className="font-normal text-muted-foreground">
-                  (optional)
+                  (optional, shared)
                 </span>
               </Label>
               <Textarea
@@ -644,7 +744,11 @@ export function CourtManager({
                 disabled={loading}
                 aria-busy={loading}
               >
-                {loading ? "Adding…" : "Add Court"}
+                {loading
+                  ? "Adding…"
+                  : addNames.filter((name) => name.trim()).length > 1
+                    ? `Add ${addNames.filter((name) => name.trim()).length} courts`
+                    : "Add Court"}
               </Button>
               <Button
                 type="button"
@@ -655,6 +759,7 @@ export function CourtManager({
                   setShowForm(false);
                   setError(null);
                   setAddLocation("");
+                  setAddNames([""]);
                 }}
               >
                 Cancel

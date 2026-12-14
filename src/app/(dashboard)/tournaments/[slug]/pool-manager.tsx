@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { Plus, Pencil, X } from "lucide-react";
 import {
-  addDivision,
+  addDivisions,
   removeDivision,
   updateDivision,
   setCourtsForDivision,
@@ -45,6 +45,8 @@ import {
   playFormatDescription,
   type PlayFormat,
 } from "@/lib/labels/play-format";
+import { formatTeamGender } from "@/lib/labels/team";
+import type { TeamGender } from "@/types";
 import { toast } from "sonner";
 
 interface Division {
@@ -59,6 +61,34 @@ interface TournamentCourt {
   location?: string | null;
   /** Pools this court is linked to (may be several) */
   divisionIds: string[];
+}
+
+/** Next unused "{Men's|Women's} A/B/…" labels for the add form. */
+function suggestPoolNames(
+  gender: TeamGender,
+  existingNames: string[],
+  count: number
+): string[] {
+  const prefix = formatTeamGender(gender);
+  const used = new Set(
+    existingNames.map((name) => name.trim().toLowerCase()).filter(Boolean)
+  );
+  const suggestions: string[] = [];
+  let index = 0;
+  while (suggestions.length < count) {
+    const suffix =
+      index < 26
+        ? String.fromCharCode(65 + index)
+        : String(index + 1);
+    const candidate = `${prefix} ${suffix}`;
+    const key = candidate.toLowerCase();
+    if (!used.has(key)) {
+      suggestions.push(candidate);
+      used.add(key);
+    }
+    index += 1;
+  }
+  return suggestions;
 }
 
 function snapshotTournamentData(
@@ -84,6 +114,7 @@ function snapshotTournamentData(
 
 export function PoolManager({
   tournamentId,
+  gender,
   playFormat,
   divisions,
   tournamentCourts,
@@ -91,6 +122,7 @@ export function PoolManager({
   compactEmpty = false,
 }: {
   tournamentId: string;
+  gender: TeamGender;
   playFormat: PlayFormat;
   divisions: Division[];
   tournamentCourts: TournamentCourt[];
@@ -99,6 +131,7 @@ export function PoolManager({
 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
+  const [addNames, setAddNames] = useState<string[]>([""]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Division | null>(null);
@@ -121,6 +154,9 @@ export function PoolManager({
     null
   );
   const addDivisionToastIdRef = useRef<string | number | null>(null);
+  const pendingAddCountRef = useRef(1);
+  const addFormRef = useRef<HTMLDivElement>(null);
+  const poolNamePlaceholder = suggestPoolNames(gender, [], 1)[0] ?? "Pool A";
 
   useEffect(() => {
     if (!highlightDivisionId) return;
@@ -143,10 +179,36 @@ export function PoolManager({
     }
     const isVisible = divisions.some((d) => d.id === pendingAddedDivisionId);
     if (!isVisible) return;
-    toast.success("Pool added", { id: addDivisionToastIdRef.current });
+    toast.success(
+      pendingAddCountRef.current > 1 ? "Pools added" : "Pool added",
+      { id: addDivisionToastIdRef.current }
+    );
     addDivisionToastIdRef.current = null;
     queueMicrotask(() => setPendingAddedDivisionId(null));
   }, [divisions, pendingAddedDivisionId]);
+
+  function openAddForm() {
+    setError(null);
+    setAddNames(
+      suggestPoolNames(
+        gender,
+        divisions.map((division) => division.name),
+        1
+      )
+    );
+    setShowForm(true);
+  }
+
+  useEffect(() => {
+    if (!showForm) return;
+    const frame = window.requestAnimationFrame(() => {
+      addFormRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [showForm]);
 
   useEffect(() => {
     if (!awaitingFreshProps || preSaveSnapshotRef.current == null) return;
@@ -198,15 +260,22 @@ export function PoolManager({
   }
 
   async function handleAdd(formData: FormData) {
+    const nameCount = addNames.map((name) => name.trim()).filter(Boolean).length;
+    pendingAddCountRef.current = Math.max(1, nameCount);
     setLoading(true);
     setError(null);
-    addDivisionToastIdRef.current = toast.loading("Adding pool...");
-    const result = await addDivision(tournamentId, formData);
+    addDivisionToastIdRef.current = toast.loading(
+      nameCount > 1 ? `Adding ${nameCount} pools...` : "Adding pool..."
+    );
+    const result = await addDivisions(tournamentId, formData);
     if (result?.error) {
       setError(result.error);
       setPendingAddedDivisionId(null);
       if (addDivisionToastIdRef.current != null) {
-        toast.error("Could not add pool", { id: addDivisionToastIdRef.current });
+        toast.error(
+          nameCount > 1 ? "Could not add pools" : "Could not add pool",
+          { id: addDivisionToastIdRef.current }
+        );
         addDivisionToastIdRef.current = null;
       }
       setLoading(false);
@@ -216,6 +285,10 @@ export function PoolManager({
       setHighlightDivisionId(result.id);
       setPendingAddedDivisionId(result.id);
       setShowForm(false);
+      setAddNames([""]);
+      if ("warning" in result && typeof result.warning === "string") {
+        toast.warning(result.warning);
+      }
       startTransition(() => {
         router.refresh();
       });
@@ -322,7 +395,7 @@ export function PoolManager({
                 variant="outline"
                 size={compactEmpty ? "sm" : "default"}
                 disabled={removeBusy}
-                onClick={() => setShowForm(true)}
+                onClick={openAddForm}
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Add Pool
@@ -386,17 +459,17 @@ export function PoolManager({
                   </CardHeader>
                   {isRemoving && (
                     <div
-                      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/75 p-4 backdrop-blur-[2px]"
+                      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 bg-background/80 p-2 backdrop-blur-[2px]"
                       style={{ animation: "ui-fade-in 180ms ease-out both" }}
                       aria-busy="true"
                       aria-live="polite"
                     >
-                      <Spinner size={28} />
-                      <p className="text-center text-sm font-medium text-foreground drop-shadow-sm">
-                        Removing pool…
+                      <Spinner size={20} />
+                      <p className="text-center text-xs font-medium text-foreground">
+                        Removing…
                       </p>
                       <div
-                        className="relative h-1 w-36 max-w-[85%] overflow-hidden rounded-full bg-muted/90 shadow-sm"
+                        className="relative h-0.5 w-[min(5rem,70%)] overflow-hidden rounded-full bg-muted/90"
                         aria-hidden
                       >
                         <div className="absolute inset-y-0 left-0 w-2/5 rounded-full bg-primary [animation:division-save-bar_1.05s_ease-in-out_infinite]" />
@@ -412,7 +485,7 @@ export function PoolManager({
             <Button
               variant="outline"
               disabled={removeBusy}
-              onClick={() => setShowForm(true)}
+              onClick={openAddForm}
             >
               <Plus className="mr-2 h-4 w-4" />
               Add Pool
@@ -423,7 +496,8 @@ export function PoolManager({
 
       {showForm && (
         <Card
-          className="relative overflow-hidden"
+          ref={addFormRef}
+          className="relative overflow-hidden scroll-mt-6"
           style={{
             animation:
               "ui-enter-soft 320ms cubic-bezier(0.22, 1, 0.36, 1) both",
@@ -438,7 +512,9 @@ export function PoolManager({
             >
               <Spinner size={32} />
               <p className="text-center text-sm font-medium text-foreground drop-shadow-sm">
-                Adding pool…
+                {pendingAddCountRef.current > 1
+                  ? "Adding pools…"
+                  : "Adding pool…"}
               </p>
               <div
                 className="relative h-1 w-36 max-w-[85%] overflow-hidden rounded-full bg-muted/90 shadow-sm"
@@ -449,7 +525,9 @@ export function PoolManager({
             </div>
           )}
           <CardHeader>
-            <CardTitle className="text-base">New Pool</CardTitle>
+            <CardTitle className="text-base">
+              {addNames.length > 1 ? "New pools" : "New pool"}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <form action={handleAdd} className="space-y-3">
@@ -457,15 +535,131 @@ export function PoolManager({
                 disabled={loading}
                 className="min-w-0 space-y-3 border-0 p-0"
               >
-              <div className="space-y-1">
-                <Label htmlFor="div-name">Name</Label>
-                <Input
-                  id="div-name"
-                  name="name"
-                  placeholder="Men's A"
-                  required
-                />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Pool names</Label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2"
+                    onClick={() => {
+                      const next = suggestPoolNames(
+                        gender,
+                        [
+                          ...divisions.map((division) => division.name),
+                          ...addNames,
+                        ],
+                        1
+                      )[0];
+                      setAddNames((prev) => [...prev, next ?? ""]);
+                    }}
+                  >
+                    <Plus className="mr-1 h-3.5 w-3.5" />
+                    Add another
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  {addNames.map((name, index) => (
+                    <div key={`add-pool-name-${index}`} className="flex gap-2">
+                      <Input
+                        id={index === 0 ? "div-name" : undefined}
+                        name="name"
+                        value={name}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setAddNames((prev) =>
+                            prev.map((entry, entryIndex) =>
+                              entryIndex === index ? value : entry
+                            )
+                          );
+                        }}
+                        placeholder={
+                          suggestPoolNames(gender, [], index + 1)[index] ??
+                          poolNamePlaceholder
+                        }
+                        required
+                        aria-label={`Pool name ${index + 1}`}
+                      />
+                      {addNames.length > 1 ? (
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          className="shrink-0"
+                          aria-label={`Remove pool name ${index + 1}`}
+                          onClick={() => {
+                            setAddNames((prev) =>
+                              prev.filter(
+                                (_, entryIndex) => entryIndex !== index
+                              )
+                            );
+                          }}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
               </div>
+              {tournamentCourts.length > 0 ? (
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">
+                    Courts for{" "}
+                    {addNames.filter((name) => name.trim()).length > 1
+                      ? "these pools"
+                      : "this pool"}{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </legend>
+                  <p className="text-xs text-muted-foreground">
+                    Select existing courts to assign now. A court can belong to
+                    multiple pools.
+                  </p>
+                  <div className="max-h-40 space-y-2 overflow-y-auto rounded-md border border-border p-3">
+                    {tournamentCourts.map((court) => {
+                      const otherLabels = court.divisionIds
+                        .map((did) => divisionNameFor(did))
+                        .filter((n): n is string => Boolean(n));
+                      const otherSummary =
+                        otherLabels.length > 0
+                          ? otherLabels.join(", ")
+                          : null;
+                      return (
+                        <label
+                          key={court.id}
+                          className="flex cursor-pointer items-start gap-2 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            name="courtId"
+                            value={court.id}
+                            className="mt-0.5 size-4 shrink-0 rounded border-input"
+                          />
+                          <span>
+                            <span className="font-medium">
+                              {court.name}
+                              {court.location ? (
+                                <span className="font-normal text-muted-foreground">
+                                  {" "}
+                                  · {court.location}
+                                </span>
+                              ) : null}
+                            </span>
+                            {otherSummary ? (
+                              <span className="block text-xs text-muted-foreground">
+                                Also in: {otherSummary}
+                              </span>
+                            ) : null}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              ) : null}
               {error && (
                 <p className="text-sm text-destructive">{error}</p>
               )}
@@ -474,7 +668,13 @@ export function PoolManager({
                   type="submit"
                   disabled={loading}
                   aria-busy={loading}
-                  aria-label={loading ? "Adding pool" : undefined}
+                  aria-label={
+                    loading
+                      ? pendingAddCountRef.current > 1
+                        ? "Adding pools"
+                        : "Adding pool"
+                      : undefined
+                  }
                   className={cn(
                     "shrink-0",
                     loading
@@ -484,6 +684,8 @@ export function PoolManager({
                 >
                   {loading ? (
                     <Spinner size={26} variant="onPrimary" />
+                  ) : addNames.filter((name) => name.trim()).length > 1 ? (
+                    `Add ${addNames.filter((name) => name.trim()).length} pools`
                   ) : (
                     "Add Pool"
                   )}
@@ -495,6 +697,7 @@ export function PoolManager({
                   onClick={() => {
                     setShowForm(false);
                     setError(null);
+                    setAddNames([""]);
                   }}
                 >
                   Cancel

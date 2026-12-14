@@ -46,6 +46,7 @@ export async function TournamentSetupPanel({
       db
         .select({
           date: tournaments.date,
+          gender: tournaments.gender,
           playFormat: tournaments.playFormat,
           registrationCapacity: tournaments.registrationCapacity,
           registrationDeadline: tournaments.registrationDeadline,
@@ -173,6 +174,7 @@ export async function TournamentSetupPanel({
         </h2>
         <PoolManager
           tournamentId={tournamentId}
+          gender={tournamentRow?.gender ?? "mens"}
           playFormat={tournamentRow?.playFormat ?? "pool_to_bracket"}
           divisions={tournamentDivisions}
           tournamentCourts={tournamentCourts.map((c) => ({

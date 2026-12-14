@@ -595,6 +595,11 @@ export async function updateTournamentDate(
 }
 
 export async function addDivision(tournamentId: string, formData: FormData) {
+  return addDivisions(tournamentId, formData);
+}
+
+/** Create one or more pools; optional courtIds are assigned to every new pool. */
+export async function addDivisions(tournamentId: string, formData: FormData) {
   const user = await requireUser();
 
   const [tournament] = await db
@@ -603,60 +608,113 @@ export async function addDivision(tournamentId: string, formData: FormData) {
     .where(eq(tournaments.id, tournamentId))
     .limit(1);
 
-  if (!tournament || !await canEditTournamentSetup(tournament, user)) {
+  if (!tournament || !(await canEditTournamentSetup(tournament, user))) {
     return {
       error:
         "Pools cannot be edited in the current tournament stage. Complete setup before the event starts.",
     };
   }
 
-  const parsed = createDivisionSchema.safeParse({
-    name: formData.get("name"),
-  });
+  const rawNames = formData.getAll("name");
+  const names = rawNames
+    .filter((value): value is string => typeof value === "string")
+    .map((value) => value.trim())
+    .filter(Boolean);
 
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0].message };
+  if (names.length === 0) {
+    return { error: "Add at least one pool name" };
   }
 
-  const divContentError = await flagBlockedContent(user.id, [
-    { area: "division.name", text: parsed.data.name },
-  ]);
+  const normalizedNames: string[] = [];
+  const seenNames = new Set<string>();
+  for (const name of names) {
+    const parsed = createDivisionSchema.safeParse({ name });
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0].message };
+    }
+    const trimmed = parsed.data.name.trim();
+    const key = trimmed.toLowerCase();
+    if (seenNames.has(key)) {
+      return { error: `Duplicate pool name "${trimmed}"` };
+    }
+    seenNames.add(key);
+    normalizedNames.push(trimmed);
+  }
+
+  const divContentError = await flagBlockedContent(
+    user.id,
+    normalizedNames.map((name) => ({ area: "division.name", text: name }))
+  );
   if (divContentError) return { error: divContentError };
 
-  const normalizedDivisionName = parsed.data.name.trim().toLowerCase();
   const existingDivisions = await db
     .select({ name: divisions.name })
     .from(divisions)
     .where(eq(divisions.tournamentId, tournamentId));
-
-  const duplicateDivision = existingDivisions.some(
-    (div) => div.name.trim().toLowerCase() === normalizedDivisionName
+  const existingNames = new Set(
+    existingDivisions.map((div) => div.name.trim().toLowerCase())
   );
-  if (duplicateDivision) {
-    return { error: "A pool with this name already exists" };
+
+  for (const name of normalizedNames) {
+    if (existingNames.has(name.toLowerCase())) {
+      return { error: `A pool named "${name}" already exists` };
+    }
   }
 
   const playFormat = tournament.playFormat ?? "pool_to_bracket";
 
-  const [inserted] = await db
+  const courtIds = [
+    ...new Set(
+      formData
+        .getAll("courtId")
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => value.trim())
+        .filter(Boolean)
+    ),
+  ];
+
+  const inserted = await db
     .insert(divisions)
-    .values({
-      tournamentId,
-      name: parsed.data.name.trim(),
-      format: playFormat,
-    })
+    .values(
+      normalizedNames.map((name) => ({
+        tournamentId,
+        name,
+        format: playFormat,
+      }))
+    )
     .returning({ id: divisions.id });
 
-  if (!inserted) {
-    return { error: "Could not create pool" };
+  if (inserted.length !== normalizedNames.length) {
+    return { error: "Could not create pools" };
   }
 
-  // Eagerly create the matching auto-pool and bracket skeleton.
-  await ensureDivisionAutoPool(inserted.id);
-  await ensureDivisionBracketSkeleton(inserted.id, playFormat);
+  for (const row of inserted) {
+    await ensureDivisionAutoPool(row.id);
+    await ensureDivisionBracketSkeleton(row.id, playFormat);
+  }
+
+  let warning: string | undefined;
+  if (courtIds.length > 0) {
+    for (const row of inserted) {
+      const assignResult = await setCourtsForDivision(
+        tournamentId,
+        row.id,
+        courtIds
+      );
+      if (assignResult && "error" in assignResult && assignResult.error) {
+        warning = assignResult.error;
+        break;
+      }
+    }
+  }
 
   revalidatePath("/tournaments/[slug]", "page");
-  return { success: true as const, id: inserted.id };
+  return {
+    success: true as const,
+    id: inserted[0]!.id,
+    ids: inserted.map((row) => row.id),
+    ...(warning ? { warning } : {}),
+  };
 }
 
 export async function removeDivision(tournamentId: string, divisionId: string) {
@@ -743,6 +801,11 @@ export async function releaseDivisionPools(
 }
 
 export async function addCourt(tournamentId: string, formData: FormData) {
+  return addCourts(tournamentId, formData);
+}
+
+/** Create one or more courts; shared location/directions apply to every name. */
+export async function addCourts(tournamentId: string, formData: FormData) {
   const user = await requireUser();
 
   const [tournament] = await db
@@ -755,56 +818,93 @@ export async function addCourt(tournamentId: string, formData: FormData) {
     return { error: "Courts cannot be edited in the current tournament stage." };
   }
 
-  const rawName = formData.get("name");
+  const rawNames = formData.getAll("name");
   const rawLocation = formData.get("location");
   const rawDirections = formData.get("directions");
-  const normalized = validateCourtInput({
-    name: typeof rawName === "string" ? rawName : "",
-    location: typeof rawLocation === "string" ? rawLocation : null,
-    directions: typeof rawDirections === "string" ? rawDirections : null,
-  });
-  if (!normalized.ok) return { error: normalized.error };
+  const location =
+    typeof rawLocation === "string" ? rawLocation : null;
+  const directions =
+    typeof rawDirections === "string" ? rawDirections : null;
 
-  const courtContentError = await flagBlockedContent(user.id, [
-    { area: "court.name", text: normalized.name },
-    ...(normalized.location
-      ? [{ area: "court.location", text: normalized.location }]
+  const names = rawNames
+    .filter((value): value is string => typeof value === "string")
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  if (names.length === 0) {
+    return { error: "Add at least one court name" };
+  }
+
+  const normalizedCourts: {
+    name: string;
+    location: string | null;
+    directions: string | null;
+  }[] = [];
+
+  for (const name of names) {
+    const normalized = validateCourtInput({ name, location, directions });
+    if (!normalized.ok) return { error: normalized.error };
+    normalizedCourts.push(normalized);
+  }
+
+  const seenNames = new Set<string>();
+  for (const court of normalizedCourts) {
+    const key = court.name.toLowerCase();
+    if (seenNames.has(key)) {
+      return { error: `Duplicate court name "${court.name}"` };
+    }
+    seenNames.add(key);
+  }
+
+  const contentFields = normalizedCourts.flatMap((court) => [
+    { area: "court.name", text: court.name },
+    ...(court.location
+      ? [{ area: "court.location", text: court.location }]
       : []),
-    ...(normalized.directions
-      ? [{ area: "court.directions", text: normalized.directions }]
+    ...(court.directions
+      ? [{ area: "court.directions", text: court.directions }]
       : []),
   ]);
+  const courtContentError = await flagBlockedContent(user.id, contentFields);
   if (courtContentError) return { error: courtContentError };
 
   const existingCourts = await db
     .select({ name: courts.name })
     .from(courts)
     .where(eq(courts.tournamentId, tournamentId));
-
-  const duplicateCourt = existingCourts.some(
-    (court) => court.name.trim().toLowerCase() === normalized.name.toLowerCase()
+  const existingNames = new Set(
+    existingCourts.map((court) => court.name.trim().toLowerCase())
   );
-  if (duplicateCourt) {
-    return { error: "A court with this name already exists" };
+
+  for (const court of normalizedCourts) {
+    if (existingNames.has(court.name.toLowerCase())) {
+      return { error: `A court named "${court.name}" already exists` };
+    }
   }
 
-  const [inserted] = await db
+  const inserted = await db
     .insert(courts)
-    .values({
-      tournamentId,
-      name: normalized.name,
-      location: normalized.location,
-      directions: normalized.directions,
-    })
+    .values(
+      normalizedCourts.map((court) => ({
+        tournamentId,
+        name: court.name,
+        location: court.location,
+        directions: court.directions,
+      }))
+    )
     .returning({ id: courts.id });
 
-  if (!inserted) {
-    return { error: "Could not create court" };
+  if (inserted.length !== normalizedCourts.length) {
+    return { error: "Could not create courts" };
   }
 
   revalidatePath("/tournaments/[slug]", "page");
   revalidatePath("/explore/tournaments/[slug]", "page");
-  return { success: true as const, id: inserted.id };
+  return {
+    success: true as const,
+    id: inserted[0]!.id,
+    ids: inserted.map((row) => row.id),
+  };
 }
 
 export async function updateCourt(
