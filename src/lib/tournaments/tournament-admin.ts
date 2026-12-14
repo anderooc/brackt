@@ -358,5 +358,9 @@ export function listTournamentStaffRows(tournamentId: string) {
     .from(tournamentStaff)
     .innerJoin(users, eq(users.id, tournamentStaff.userId))
     .where(eq(tournamentStaff.tournamentId, tournamentId))
-    .orderBy(asc(users.fullName), asc(users.email));
+    .orderBy(
+      sql`CASE WHEN ${tournamentStaff.role} = 'co_host' THEN 0 ELSE 1 END`,
+      asc(users.fullName),
+      asc(users.email)
+    );
 }

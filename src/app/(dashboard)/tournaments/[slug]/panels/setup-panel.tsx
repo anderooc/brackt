@@ -25,7 +25,7 @@ import {
   tournaments,
   users,
 } from "@/lib/db/schema";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { CourtManager } from "../court-manager";
 import { PoolManager } from "../pool-manager";
 import { RegistrationAvailabilityForm } from "../waitlist-controls";
@@ -84,7 +84,11 @@ export async function TournamentSetupPanel({
             .from(tournamentStaff)
             .innerJoin(users, eq(users.id, tournamentStaff.userId))
             .where(eq(tournamentStaff.tournamentId, tournamentId))
-            .orderBy(asc(users.fullName), asc(users.email))
+            .orderBy(
+              sql`CASE WHEN ${tournamentStaff.role} = 'co_host' THEN 0 ELSE 1 END`,
+              asc(users.fullName),
+              asc(users.email)
+            )
         : Promise.resolve([]),
     ]);
 

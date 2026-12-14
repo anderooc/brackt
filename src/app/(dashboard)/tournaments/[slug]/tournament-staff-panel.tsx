@@ -49,6 +49,25 @@ const ROLE_LABELS: Record<TournamentStaffRole, string> = {
   staff: "Staff (score & check-in)",
 };
 
+function roleSortRank(role: string): number {
+  return role === "co_host" ? 0 : 1;
+}
+
+/** Co-hosts first, then staff; alphabetically by name (email tiebreak). */
+function sortStaffMembers(
+  members: TournamentStaffMember[]
+): TournamentStaffMember[] {
+  return members.slice().sort((a, b) => {
+    const byRole = roleSortRank(a.role) - roleSortRank(b.role);
+    if (byRole !== 0) return byRole;
+    const byName = a.fullName.localeCompare(b.fullName, undefined, {
+      sensitivity: "base",
+    });
+    if (byName !== 0) return byName;
+    return a.email.localeCompare(b.email, undefined, { sensitivity: "base" });
+  });
+}
+
 export function TournamentStaffPanel({
   tournamentId,
   canManage,
@@ -59,7 +78,7 @@ export function TournamentStaffPanel({
   initialStaff: TournamentStaffMember[];
 }) {
   const router = useRouter();
-  const [staff, setStaff] = useState(initialStaff);
+  const [staff, setStaff] = useState(() => sortStaffMembers(initialStaff));
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<TournamentStaffRole>("co_host");
   const [loading, setLoading] = useState(false);
@@ -83,15 +102,17 @@ export function TournamentStaffPanel({
       return;
     }
     if (result?.success && result.member) {
-      setStaff((prev) => [
-        ...prev,
-        {
-          userId: result.member.id,
-          fullName: result.member.fullName,
-          email: result.member.email,
-          role: result.member.role,
-        },
-      ]);
+      setStaff((prev) =>
+        sortStaffMembers([
+          ...prev,
+          {
+            userId: result.member.id,
+            fullName: result.member.fullName,
+            email: result.member.email,
+            role: result.member.role,
+          },
+        ])
+      );
       setEmail("");
       setSuccess(`Added ${result.member.fullName} as ${ROLE_LABELS[result.member.role]}.`);
       router.refresh();
