@@ -37,11 +37,19 @@ import {
 } from "@/lib/labels/match-format";
 import {
   DEFAULT_CUSTOM_WARMUP_TIMING,
+  formatWarmupClock,
   formatWarmupFormatLabel,
+  MAX_CUSTOM_HITTING_SECONDS,
+  MAX_CUSTOM_SERVING_SECONDS,
+  parseWarmupDurationInput,
+  sanitizeWarmupDurationDraft,
   WARMUP_FORMATS,
   warmupMinutesForFormat,
   type WarmupFormat,
 } from "@/lib/labels/warmup-format";
+
+const DURATION_INPUT_CLASS =
+  "h-8 w-full px-2 text-center tabular-nums";
 import {
   formatPoolTiebreakCriterionLabel,
   POOL_TIEBREAK_CRITERIA,
@@ -90,8 +98,8 @@ function poolSettingsFacts({
   setTargetScore,
   tiebreakTargetScore,
   warmupFormat,
-  warmupHittingMinutes,
-  warmupServingMinutes,
+  warmupHittingSeconds,
+  warmupServingSeconds,
   poolTiebreakCriteria,
 }: {
   matchFormat: MatchFormat;
@@ -99,8 +107,8 @@ function poolSettingsFacts({
   setTargetScore: number;
   tiebreakTargetScore: number;
   warmupFormat: WarmupFormat;
-  warmupHittingMinutes: number | null;
-  warmupServingMinutes: number | null;
+  warmupHittingSeconds: number | null;
+  warmupServingSeconds: number | null;
   poolTiebreakCriteria: PoolTiebreakCriterion[];
 }): PoolSettingsFacts {
   const scoringParts = [
@@ -113,10 +121,10 @@ function poolSettingsFacts({
     match: formatMatchFormatLabel(matchFormat),
     scoring: scoringParts.join(" · "),
     warmup: formatWarmupFormatLabel(warmupFormat, {
-      hittingMinutes:
-        warmupHittingMinutes ?? DEFAULT_CUSTOM_WARMUP_TIMING.hittingMinutes,
-      servingMinutes:
-        warmupServingMinutes ?? DEFAULT_CUSTOM_WARMUP_TIMING.servingMinutes,
+      hittingSeconds:
+        warmupHittingSeconds ?? DEFAULT_CUSTOM_WARMUP_TIMING.hittingSeconds,
+      servingSeconds:
+        warmupServingSeconds ?? DEFAULT_CUSTOM_WARMUP_TIMING.servingSeconds,
     }),
     tieBreaks: poolTiebreakCriteria.map((c) => TIE_BREAK_SHORT[c]).join(" › "),
   };
@@ -156,8 +164,8 @@ export function PoolMatchFormatPanel({
   setTargetScore,
   tiebreakTargetScore,
   warmupFormat,
-  warmupHittingMinutes,
-  warmupServingMinutes,
+  warmupHittingSeconds,
+  warmupServingSeconds,
   poolTiebreakCriteria,
 }: {
   tournamentId: string;
@@ -166,8 +174,8 @@ export function PoolMatchFormatPanel({
   setTargetScore: number;
   tiebreakTargetScore: number;
   warmupFormat: WarmupFormat;
-  warmupHittingMinutes: number | null;
-  warmupServingMinutes: number | null;
+  warmupHittingSeconds: number | null;
+  warmupServingSeconds: number | null;
   poolTiebreakCriteria: PoolTiebreakCriterion[];
 }) {
   const router = useRouter();
@@ -191,14 +199,14 @@ export function PoolMatchFormatPanel({
   );
   const [draftWarmupFormat, setDraftWarmupFormat] =
     useState<WarmupFormat>(warmupFormat);
-  const [draftHittingMinutes, setDraftHittingMinutes] = useState(
-    String(
-      warmupHittingMinutes ?? DEFAULT_CUSTOM_WARMUP_TIMING.hittingMinutes
+  const [draftHittingDuration, setDraftHittingDuration] = useState(
+    formatWarmupClock(
+      warmupHittingSeconds ?? DEFAULT_CUSTOM_WARMUP_TIMING.hittingSeconds
     )
   );
-  const [draftServingMinutes, setDraftServingMinutes] = useState(
-    String(
-      warmupServingMinutes ?? DEFAULT_CUSTOM_WARMUP_TIMING.servingMinutes
+  const [draftServingDuration, setDraftServingDuration] = useState(
+    formatWarmupClock(
+      warmupServingSeconds ?? DEFAULT_CUSTOM_WARMUP_TIMING.servingSeconds
     )
   );
   const [draftTiebreakCriteria, setDraftTiebreakCriteria] = useState<
@@ -211,14 +219,14 @@ export function PoolMatchFormatPanel({
     setDraftTargetScore(String(setTargetScore));
     setDraftTiebreakScore(String(tiebreakTargetScore));
     setDraftWarmupFormat(warmupFormat);
-    setDraftHittingMinutes(
-      String(
-        warmupHittingMinutes ?? DEFAULT_CUSTOM_WARMUP_TIMING.hittingMinutes
+    setDraftHittingDuration(
+      formatWarmupClock(
+        warmupHittingSeconds ?? DEFAULT_CUSTOM_WARMUP_TIMING.hittingSeconds
       )
     );
-    setDraftServingMinutes(
-      String(
-        warmupServingMinutes ?? DEFAULT_CUSTOM_WARMUP_TIMING.servingMinutes
+    setDraftServingDuration(
+      formatWarmupClock(
+        warmupServingSeconds ?? DEFAULT_CUSTOM_WARMUP_TIMING.servingSeconds
       )
     );
     setDraftTiebreakCriteria(poolTiebreakCriteria);
@@ -236,12 +244,21 @@ export function PoolMatchFormatPanel({
     scrollElementIntoDialogCenter(warmupSetupRef.current);
   }, [open, draftWarmupFormat]);
 
+  function normalizeDurationDraft(
+    raw: string,
+    setter: (next: string) => void
+  ) {
+    const parsed = parseWarmupDurationInput(raw);
+    if (parsed == null) return;
+    setter(formatWarmupClock(parsed));
+  }
+
   async function handleSave() {
     const startingScore = Number(draftStartingScore);
     const targetScore = Number(draftTargetScore);
     const tiebreakScore = Number(draftTiebreakScore);
-    const hittingMinutes = Number(draftHittingMinutes);
-    const servingMinutes = Number(draftServingMinutes);
+    const hittingSeconds = parseWarmupDurationInput(draftHittingDuration);
+    const servingSeconds = parseWarmupDurationInput(draftServingDuration);
     if (
       !Number.isFinite(startingScore) ||
       !Number.isFinite(targetScore) ||
@@ -252,11 +269,13 @@ export function PoolMatchFormatPanel({
     }
     if (
       draftWarmupFormat === "custom" &&
-      (!Number.isFinite(hittingMinutes) ||
-        !Number.isFinite(servingMinutes) ||
-        hittingMinutes + servingMinutes <= 0)
+      (hittingSeconds == null ||
+        servingSeconds == null ||
+        hittingSeconds > MAX_CUSTOM_HITTING_SECONDS ||
+        servingSeconds > MAX_CUSTOM_SERVING_SECONDS ||
+        hittingSeconds + servingSeconds <= 0)
     ) {
-      setError("Set hitting and serving minutes for a custom warmup");
+      setError("Enter hitting and serving as m:ss (for example 3:30)");
       return;
     }
     setSaving(true);
@@ -267,10 +286,10 @@ export function PoolMatchFormatPanel({
       setTargetScore: targetScore,
       tiebreakTargetScore: tiebreakScore,
       warmupFormat: draftWarmupFormat,
-      warmupHittingMinutes:
-        draftWarmupFormat === "custom" ? hittingMinutes : null,
-      warmupServingMinutes:
-        draftWarmupFormat === "custom" ? servingMinutes : null,
+      warmupHittingSeconds:
+        draftWarmupFormat === "custom" ? hittingSeconds : null,
+      warmupServingSeconds:
+        draftWarmupFormat === "custom" ? servingSeconds : null,
       poolTiebreakCriteria: draftTiebreakCriteria,
     });
     if ("error" in result && result.error) {
@@ -285,9 +304,13 @@ export function PoolMatchFormatPanel({
     });
   }
 
+  const parsedHittingSeconds =
+    parseWarmupDurationInput(draftHittingDuration) ?? 0;
+  const parsedServingSeconds =
+    parseWarmupDurationInput(draftServingDuration) ?? 0;
   const customTiming = {
-    hittingMinutes: Number(draftHittingMinutes) || 0,
-    servingMinutes: Number(draftServingMinutes) || 0,
+    hittingSeconds: parsedHittingSeconds,
+    servingSeconds: parsedServingSeconds,
   };
   const facts = poolSettingsFacts({
     matchFormat,
@@ -295,8 +318,8 @@ export function PoolMatchFormatPanel({
     setTargetScore,
     tiebreakTargetScore,
     warmupFormat,
-    warmupHittingMinutes,
-    warmupServingMinutes,
+    warmupHittingSeconds,
+    warmupServingSeconds,
     poolTiebreakCriteria,
   });
   const showTiebreakTarget = draftFormat === "two_with_tiebreak";
@@ -475,14 +498,18 @@ export function PoolMatchFormatPanel({
                   const next = value as WarmupFormat;
                   setDraftWarmupFormat(next);
                   if (next === "custom") {
-                    setDraftHittingMinutes((current) =>
+                    setDraftHittingDuration((current) =>
                       current.trim() === ""
-                        ? String(DEFAULT_CUSTOM_WARMUP_TIMING.hittingMinutes)
+                        ? formatWarmupClock(
+                            DEFAULT_CUSTOM_WARMUP_TIMING.hittingSeconds
+                          )
                         : current
                     );
-                    setDraftServingMinutes((current) =>
+                    setDraftServingDuration((current) =>
                       current.trim() === ""
-                        ? String(DEFAULT_CUSTOM_WARMUP_TIMING.servingMinutes)
+                        ? formatWarmupClock(
+                            DEFAULT_CUSTOM_WARMUP_TIMING.servingSeconds
+                          )
                         : current
                     );
                   }
@@ -522,8 +549,8 @@ export function PoolMatchFormatPanel({
                       Warmup timer setup
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Each team runs hitting, then serving. Order is chosen on
-                      court.
+                      Enter times as m:ss. Each team runs hitting, then
+                      serving.
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -532,19 +559,28 @@ export function PoolMatchFormatPanel({
                         htmlFor="pool-warmup-hitting"
                         className="text-xs font-normal text-muted-foreground"
                       >
-                        Hitting (min)
+                        Hitting
                       </Label>
                       <Input
                         id="pool-warmup-hitting"
-                        type="number"
+                        type="text"
                         inputMode="numeric"
-                        min={0}
-                        max={30}
-                        value={draftHittingMinutes}
-                        onChange={(e) => setDraftHittingMinutes(e.target.value)}
+                        placeholder="3:00"
+                        value={draftHittingDuration}
+                        onChange={(e) =>
+                          setDraftHittingDuration(
+                            sanitizeWarmupDurationDraft(e.target.value)
+                          )
+                        }
+                        onBlur={() =>
+                          normalizeDurationDraft(
+                            draftHittingDuration,
+                            setDraftHittingDuration
+                          )
+                        }
                         disabled={saving}
-                        className={cn(SCORE_INPUT_CLASS, "w-full")}
-                        aria-label="Hitting minutes per team"
+                        className={DURATION_INPUT_CLASS}
+                        aria-label="Hitting time per team"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -552,19 +588,28 @@ export function PoolMatchFormatPanel({
                         htmlFor="pool-warmup-serving"
                         className="text-xs font-normal text-muted-foreground"
                       >
-                        Serving (min)
+                        Serving
                       </Label>
                       <Input
                         id="pool-warmup-serving"
-                        type="number"
+                        type="text"
                         inputMode="numeric"
-                        min={0}
-                        max={15}
-                        value={draftServingMinutes}
-                        onChange={(e) => setDraftServingMinutes(e.target.value)}
+                        placeholder="1:00"
+                        value={draftServingDuration}
+                        onChange={(e) =>
+                          setDraftServingDuration(
+                            sanitizeWarmupDurationDraft(e.target.value)
+                          )
+                        }
+                        onBlur={() =>
+                          normalizeDurationDraft(
+                            draftServingDuration,
+                            setDraftServingDuration
+                          )
+                        }
                         disabled={saving}
-                        className={cn(SCORE_INPUT_CLASS, "w-full")}
-                        aria-label="Serving minutes per team"
+                        className={DURATION_INPUT_CLASS}
+                        aria-label="Serving time per team"
                       />
                     </div>
                   </div>
@@ -572,25 +617,25 @@ export function PoolMatchFormatPanel({
                     <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
                       <span>1st team · hitting</span>
                       <span className="tabular-nums text-foreground">
-                        {customTiming.hittingMinutes || 0}:00
+                        {formatWarmupClock(customTiming.hittingSeconds)}
                       </span>
                     </li>
                     <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
                       <span>1st team · serving</span>
                       <span className="tabular-nums text-foreground">
-                        {customTiming.servingMinutes || 0}:00
+                        {formatWarmupClock(customTiming.servingSeconds)}
                       </span>
                     </li>
                     <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
                       <span>2nd team · hitting</span>
                       <span className="tabular-nums text-foreground">
-                        {customTiming.hittingMinutes || 0}:00
+                        {formatWarmupClock(customTiming.hittingSeconds)}
                       </span>
                     </li>
                     <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
                       <span>2nd team · serving</span>
                       <span className="tabular-nums text-foreground">
-                        {customTiming.servingMinutes || 0}:00
+                        {formatWarmupClock(customTiming.servingSeconds)}
                       </span>
                     </li>
                   </ol>

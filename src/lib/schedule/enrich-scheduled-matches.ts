@@ -95,8 +95,8 @@ export async function enrichScheduledMatches(
               id: pools.id,
               name: pools.name,
               warmupFormat: tournaments.warmupFormat,
-              warmupHittingMinutes: tournaments.warmupHittingMinutes,
-              warmupServingMinutes: tournaments.warmupServingMinutes,
+              warmupHittingSeconds: tournaments.warmupHittingSeconds,
+              warmupServingSeconds: tournaments.warmupServingSeconds,
             })
             .from(pools)
             .innerJoin(divisions, eq(pools.divisionId, divisions.id))
@@ -108,8 +108,8 @@ export async function enrichScheduledMatches(
             .select({
               id: brackets.id,
               warmupFormat: tournaments.warmupFormat,
-              warmupHittingMinutes: tournaments.warmupHittingMinutes,
-              warmupServingMinutes: tournaments.warmupServingMinutes,
+              warmupHittingSeconds: tournaments.warmupHittingSeconds,
+              warmupServingSeconds: tournaments.warmupServingSeconds,
             })
             .from(brackets)
             .innerJoin(divisions, eq(brackets.divisionId, divisions.id))
@@ -134,8 +134,8 @@ export async function enrichScheduledMatches(
       row.id,
       {
         warmupFormat: row.warmupFormat,
-        warmupHittingMinutes: row.warmupHittingMinutes,
-        warmupServingMinutes: row.warmupServingMinutes,
+        warmupHittingSeconds: row.warmupHittingSeconds,
+        warmupServingSeconds: row.warmupServingSeconds,
       },
     ])
   );
@@ -146,28 +146,28 @@ export async function enrichScheduledMatches(
   return scheduledMatches.map((match) => {
     let contextLabel = "";
     let warmupFormat: WarmupFormat = "none";
-    let warmupHittingMinutes: number | null = null;
-    let warmupServingMinutes: number | null = null;
+    let warmupHittingSeconds: number | null = null;
+    let warmupServingSeconds: number | null = null;
 
     if (match.poolId) {
       const pool = poolById.get(match.poolId);
       contextLabel = pool?.name ?? "Pool";
       warmupFormat = pool?.warmupFormat ?? "none";
-      warmupHittingMinutes = pool?.warmupHittingMinutes ?? null;
-      warmupServingMinutes = pool?.warmupServingMinutes ?? null;
+      warmupHittingSeconds = pool?.warmupHittingSeconds ?? null;
+      warmupServingSeconds = pool?.warmupServingSeconds ?? null;
     } else if (match.bracketId) {
       const bracket = bracketWarmupById.get(match.bracketId);
       warmupFormat = bracket?.warmupFormat ?? "none";
-      warmupHittingMinutes = bracket?.warmupHittingMinutes ?? null;
-      warmupServingMinutes = bracket?.warmupServingMinutes ?? null;
+      warmupHittingSeconds = bracket?.warmupHittingSeconds ?? null;
+      warmupServingSeconds = bracket?.warmupServingSeconds ?? null;
       if (match.bracketRound) {
         contextLabel = `Bracket R${match.bracketRound}`;
       }
     }
 
     const warmupMinutes = warmupMinutesForFormat(warmupFormat, {
-      hittingMinutes: warmupHittingMinutes ?? 3,
-      servingMinutes: warmupServingMinutes ?? 1,
+      hittingSeconds: warmupHittingSeconds ?? 3 * 60,
+      servingSeconds: warmupServingSeconds ?? 60,
     });
     const warmupStart =
       match.scheduledTime && warmupMinutes > 0

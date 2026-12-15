@@ -17,6 +17,14 @@
  */
 
 import type { TournamentPoolSettingsContract } from "@/lib/api/contracts/tournament-ops";
+import {
+  DEFAULT_CUSTOM_WARMUP_TIMING,
+  formatWarmupClock,
+  MAX_CUSTOM_HITTING_SECONDS,
+  MAX_CUSTOM_SERVING_SECONDS,
+  parseWarmupDurationInput,
+  sanitizeWarmupDurationDraft,
+} from "@/lib/labels/warmup-format";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -214,10 +222,12 @@ export default function PoolSettingsScreen() {
                 warmupFormat,
                 ...(warmupFormat === "custom"
                   ? {
-                      warmupHittingMinutes:
-                        draft.warmupHittingMinutes ?? 3,
-                      warmupServingMinutes:
-                        draft.warmupServingMinutes ?? 1,
+                      warmupHittingSeconds:
+                        draft.warmupHittingSeconds ??
+                        DEFAULT_CUSTOM_WARMUP_TIMING.hittingSeconds,
+                      warmupServingSeconds:
+                        draft.warmupServingSeconds ??
+                        DEFAULT_CUSTOM_WARMUP_TIMING.servingSeconds,
                     }
                   : {}),
               })
@@ -225,24 +235,28 @@ export default function PoolSettingsScreen() {
           />
           {draft.warmupFormat === "custom" ? (
             <ListGroup>
-              <StepperRow
-                label="Hitting minutes"
-                description="Per team, before serves."
-                value={draft.warmupHittingMinutes ?? 3}
-                min={0}
-                max={30}
-                onChange={(value) =>
-                  edit({ warmupHittingMinutes: value ?? 3 })
+              <DurationRow
+                label="Hitting"
+                description="Per team, m:ss before serves."
+                valueSeconds={
+                  draft.warmupHittingSeconds ??
+                  DEFAULT_CUSTOM_WARMUP_TIMING.hittingSeconds
+                }
+                maxSeconds={MAX_CUSTOM_HITTING_SECONDS}
+                onChangeSeconds={(value) =>
+                  edit({ warmupHittingSeconds: value })
                 }
               />
-              <StepperRow
-                label="Serving minutes"
-                description="Per team, after hitting."
-                value={draft.warmupServingMinutes ?? 1}
-                min={0}
-                max={15}
-                onChange={(value) =>
-                  edit({ warmupServingMinutes: value ?? 1 })
+              <DurationRow
+                label="Serving"
+                description="Per team, m:ss after hitting."
+                valueSeconds={
+                  draft.warmupServingSeconds ??
+                  DEFAULT_CUSTOM_WARMUP_TIMING.servingSeconds
+                }
+                maxSeconds={MAX_CUSTOM_SERVING_SECONDS}
+                onChangeSeconds={(value) =>
+                  edit({ warmupServingSeconds: value })
                 }
               />
             </ListGroup>
@@ -445,6 +459,74 @@ function StepperRow({
   );
 }
 
+function DurationRow({
+  label,
+  description,
+  valueSeconds,
+  maxSeconds,
+  onChangeSeconds,
+}: {
+  label: string;
+  description?: string;
+  valueSeconds: number;
+  maxSeconds: number;
+  onChangeSeconds: (value: number) => void;
+}) {
+  const colors = useThemeColors();
+  const [text, setText] = useState(formatWarmupClock(valueSeconds));
+
+  useEffect(() => {
+    setText(formatWarmupClock(valueSeconds));
+  }, [valueSeconds]);
+
+  function commit() {
+    const parsed = parseWarmupDurationInput(text);
+    if (parsed == null) {
+      setText(formatWarmupClock(valueSeconds));
+      return;
+    }
+    const next = Math.min(maxSeconds, parsed);
+    setText(formatWarmupClock(next));
+    onChangeSeconds(next);
+  }
+
+  return (
+    <View style={styles.stepperRow}>
+      <View style={styles.stepperText}>
+        <AppText variant="callout" weight="600">
+          {label}
+        </AppText>
+        {description ? (
+          <AppText variant="footnote" tone="muted">
+            {description}
+          </AppText>
+        ) : null}
+      </View>
+      <TextInput
+        value={text}
+        onChangeText={(next) => setText(sanitizeWarmupDurationDraft(next))}
+        onBlur={commit}
+        onSubmitEditing={commit}
+        keyboardType="numbers-and-punctuation"
+        returnKeyType="done"
+        selectTextOnFocus
+        maxLength={5}
+        placeholder="3:00"
+        placeholderTextColor={colors.mutedForeground}
+        accessibilityLabel={`${label} time`}
+        style={[
+          styles.durationInput,
+          {
+            color: colors.foreground,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   centered: { flex: 1, justifyContent: "center" },
@@ -469,6 +551,16 @@ const styles = StyleSheet.create({
   stepperInput: {
     fontFamily: "PlusJakartaSans_600SemiBold",
     width: 52,
+    minHeight: 40,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    textAlign: "center",
+    fontSize: 17,
+    fontVariant: ["tabular-nums"],
+  },
+  durationInput: {
+    fontFamily: "PlusJakartaSans_600SemiBold",
+    width: 72,
     minHeight: 40,
     borderWidth: 1,
     borderRadius: radius.sm,

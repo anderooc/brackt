@@ -63,8 +63,8 @@ export async function loadTournamentPoolSettings(
     tiebreakTargetScore: tournament.tiebreakTargetScore,
     warmupFormat:
       tournament.warmupFormat as TournamentPoolSettingsContract["warmupFormat"],
-    warmupHittingMinutes: tournament.warmupHittingMinutes ?? null,
-    warmupServingMinutes: tournament.warmupServingMinutes ?? null,
+    warmupHittingSeconds: tournament.warmupHittingSeconds ?? null,
+    warmupServingSeconds: tournament.warmupServingSeconds ?? null,
     poolTiebreakCriteria:
       tournament.poolTiebreakCriteria as TournamentPoolSettingsContract["poolTiebreakCriteria"],
     poolSettingsSavedAt: tournament.poolSettingsSavedAt?.toISOString() ?? null,
@@ -80,8 +80,8 @@ export async function updateTournamentPoolSettingsForViewer(
     setTargetScore: number;
     tiebreakTargetScore: number;
     warmupFormat: string;
-    warmupHittingMinutes?: number | null;
-    warmupServingMinutes?: number | null;
+    warmupHittingSeconds?: number | null;
+    warmupServingSeconds?: number | null;
     poolTiebreakCriteria: string[];
   }
 ): Promise<TournamentPoolSettingsContract> {
@@ -104,11 +104,11 @@ export async function updateTournamentPoolSettingsForViewer(
       setTargetScore: parsed.data.setTargetScore,
       tiebreakTargetScore: parsed.data.tiebreakTargetScore,
       warmupFormat: parsed.data.warmupFormat,
-      warmupHittingMinutes: isCustom
-        ? (parsed.data.warmupHittingMinutes ?? null)
+      warmupHittingSeconds: isCustom
+        ? (parsed.data.warmupHittingSeconds ?? null)
         : null,
-      warmupServingMinutes: isCustom
-        ? (parsed.data.warmupServingMinutes ?? null)
+      warmupServingSeconds: isCustom
+        ? (parsed.data.warmupServingSeconds ?? null)
         : null,
       poolTiebreakCriteria: parsed.data.poolTiebreakCriteria,
       poolSettingsSavedAt: new Date(),
@@ -125,8 +125,8 @@ export async function updateTournamentPoolSettingsForViewer(
     tiebreakTargetScore: row.tiebreakTargetScore,
     warmupFormat:
       row.warmupFormat as TournamentPoolSettingsContract["warmupFormat"],
-    warmupHittingMinutes: row.warmupHittingMinutes ?? null,
-    warmupServingMinutes: row.warmupServingMinutes ?? null,
+    warmupHittingSeconds: row.warmupHittingSeconds ?? null,
+    warmupServingSeconds: row.warmupServingSeconds ?? null,
     poolTiebreakCriteria:
       row.poolTiebreakCriteria as TournamentPoolSettingsContract["poolTiebreakCriteria"],
     poolSettingsSavedAt: row.poolSettingsSavedAt?.toISOString() ?? null,

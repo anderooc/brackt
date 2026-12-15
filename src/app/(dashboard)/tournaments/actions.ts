@@ -412,8 +412,8 @@ export async function updateTournamentMatchFormat(
     setTargetScore: number;
     tiebreakTargetScore: number;
     warmupFormat: string;
-    warmupHittingMinutes?: number | null;
-    warmupServingMinutes?: number | null;
+    warmupHittingSeconds?: number | null;
+    warmupServingSeconds?: number | null;
     poolTiebreakCriteria: string[];
   }
 ) {
@@ -444,11 +444,11 @@ export async function updateTournamentMatchFormat(
       setTargetScore: parsed.data.setTargetScore,
       tiebreakTargetScore: parsed.data.tiebreakTargetScore,
       warmupFormat: parsed.data.warmupFormat,
-      warmupHittingMinutes: isCustom
-        ? (parsed.data.warmupHittingMinutes ?? null)
+      warmupHittingSeconds: isCustom
+        ? (parsed.data.warmupHittingSeconds ?? null)
         : null,
-      warmupServingMinutes: isCustom
-        ? (parsed.data.warmupServingMinutes ?? null)
+      warmupServingSeconds: isCustom
+        ? (parsed.data.warmupServingSeconds ?? null)
         : null,
       poolTiebreakCriteria: parsed.data.poolTiebreakCriteria,
       poolSettingsSavedAt: new Date(),

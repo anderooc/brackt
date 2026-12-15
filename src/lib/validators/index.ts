@@ -252,18 +252,18 @@ const updateMatchFormatBaseSchema = z.object({
       message: "Choose a warmup format",
     }
   ),
-  warmupHittingMinutes: z
+  warmupHittingSeconds: z
     .number()
     .int()
-    .min(0, "Hitting minutes can't be negative")
-    .max(30, "Hitting minutes are too high")
+    .min(0, "Hitting time can't be negative")
+    .max(30 * 60, "Hitting time is too long")
     .nullable()
     .optional(),
-  warmupServingMinutes: z
+  warmupServingSeconds: z
     .number()
     .int()
-    .min(0, "Serving minutes can't be negative")
-    .max(15, "Serving minutes are too high")
+    .min(0, "Serving time can't be negative")
+    .max(15 * 60, "Serving time is too long")
     .nullable()
     .optional(),
   poolTiebreakCriteria: z
@@ -287,8 +287,8 @@ export const updateMatchFormatSchema = updateMatchFormatBaseSchema
   .refine(
     (v) => {
       if (v.warmupFormat !== "custom") return true;
-      const hitting = v.warmupHittingMinutes;
-      const serving = v.warmupServingMinutes;
+      const hitting = v.warmupHittingSeconds;
+      const serving = v.warmupServingSeconds;
       return (
         typeof hitting === "number" &&
         typeof serving === "number" &&
@@ -296,8 +296,8 @@ export const updateMatchFormatSchema = updateMatchFormatBaseSchema
       );
     },
     {
-      path: ["warmupHittingMinutes"],
-      message: "Set hitting and serving minutes for a custom warmup",
+      path: ["warmupHittingSeconds"],
+      message: "Set hitting and serving time for a custom warmup",
     }
   );
 

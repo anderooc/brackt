@@ -100,8 +100,8 @@ interface ConsoleSettings {
   setTargetScore: number;
   tiebreakTargetScore: number;
   warmupFormat: WarmupFormat;
-  warmupHittingMinutes: number | null;
-  warmupServingMinutes: number | null;
+  warmupHittingSeconds: number | null;
+  warmupServingSeconds: number | null;
 }
 
 const SAVE_DEBOUNCE_MS = 1000;
@@ -549,8 +549,8 @@ export function MatchConsole({
               format={settings.warmupFormat}
               teamAName={teamAName}
               teamBName={teamBName}
-              hittingMinutes={settings.warmupHittingMinutes}
-              servingMinutes={settings.warmupServingMinutes}
+              hittingSeconds={settings.warmupHittingSeconds}
+              servingSeconds={settings.warmupServingSeconds}
             />
             <Button
               disabled={busy}
@@ -1068,20 +1068,20 @@ function WarmupTimer({
   format,
   teamAName,
   teamBName,
-  hittingMinutes,
-  servingMinutes,
+  hittingSeconds,
+  servingSeconds,
 }: {
   format: WarmupFormat;
   teamAName: string;
   teamBName: string;
-  hittingMinutes: number | null;
-  servingMinutes: number | null;
+  hittingSeconds: number | null;
+  servingSeconds: number | null;
 }) {
   const customTiming =
     format === "custom"
       ? {
-          hittingMinutes: hittingMinutes ?? 3,
-          servingMinutes: servingMinutes ?? 1,
+          hittingSeconds: hittingSeconds ?? 3 * 60,
+          servingSeconds: servingSeconds ?? 60,
         }
       : null;
   const [firstTeam, setFirstTeam] = useState<WarmupTeamKey>("a");
@@ -1127,8 +1127,8 @@ function WarmupTimer({
     teamAName,
     teamBName,
     firstTeam,
-    hittingMinutes,
-    servingMinutes,
+    hittingSeconds,
+    servingSeconds,
   ]);
 
   useEffect(() => {

@@ -512,8 +512,8 @@ export async function gatherPacketData(
       setTargetScore: tournament.setTargetScore,
       tiebreakTargetScore: tournament.tiebreakTargetScore,
       warmupFormatLabel: formatWarmupFormatLabel(tournament.warmupFormat, {
-        hittingMinutes: tournament.warmupHittingMinutes ?? 3,
-        servingMinutes: tournament.warmupServingMinutes ?? 1,
+        hittingSeconds: tournament.warmupHittingSeconds ?? 3 * 60,
+        servingSeconds: tournament.warmupServingSeconds ?? 60,
       }),
       tiebreakCriteria,
     },

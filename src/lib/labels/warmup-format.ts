@@ -28,14 +28,14 @@ export type WarmupTeamKey = "a" | "b";
 export type WarmupPhaseTeamKey = WarmupTeamKey | "both";
 
 export type WarmupTiming = {
-  /** Per-team hitting block length in whole minutes. */
-  hittingMinutes: number;
+  /** Per-team hitting block length in whole seconds. */
+  hittingSeconds: number;
   /**
-   * Serving block length in whole minutes.
+   * Serving block length in whole seconds.
    * For per-team formats this runs once per team; for shared-serve formats
    * it runs once for both teams together.
    */
-  servingMinutes: number;
+  servingSeconds: number;
 };
 
 export type WarmupPhase = {
@@ -48,16 +48,21 @@ export type WarmupPhase = {
 };
 
 export const DEFAULT_CUSTOM_WARMUP_TIMING: WarmupTiming = {
-  hittingMinutes: 3,
-  servingMinutes: 1,
+  hittingSeconds: 3 * 60,
+  servingSeconds: 60,
 };
+
+/** Max custom hitting duration (30 minutes). */
+export const MAX_CUSTOM_HITTING_SECONDS = 30 * 60;
+/** Max custom serving duration (15 minutes). */
+export const MAX_CUSTOM_SERVING_SECONDS = 15 * 60;
 
 const PRESET_TIMING: Record<
   Exclude<WarmupFormat, "none" | "custom">,
   WarmupTiming
 > = {
-  three_three_one: { hittingMinutes: 3, servingMinutes: 1 },
-  three_three_one_shared: { hittingMinutes: 3, servingMinutes: 1 },
+  three_three_one: { hittingSeconds: 3 * 60, servingSeconds: 60 },
+  three_three_one_shared: { hittingSeconds: 3 * 60, servingSeconds: 60 },
 };
 
 const WARMUP_LABELS: Record<WarmupFormat, string> = {
@@ -79,6 +84,70 @@ export function usesSharedServe(format: WarmupFormat): boolean {
   return format === "three_three_one_shared";
 }
 
+/** Format a duration for countdown / setup display (`m:ss`). */
+export function formatWarmupClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/**
+ * Keep only digits and at most one colon while typing a warmup duration.
+ * Seconds are capped at two digits.
+ */
+export function sanitizeWarmupDurationDraft(raw: string): string {
+  let out = "";
+  let seenColon = false;
+  for (const ch of raw) {
+    if (ch >= "0" && ch <= "9") {
+      if (seenColon) {
+        const secondsPart = out.slice(out.indexOf(":") + 1);
+        if (secondsPart.length >= 2) continue;
+      }
+      out += ch;
+    } else if (ch === ":" && !seenColon) {
+      out += ":";
+      seenColon = true;
+    }
+  }
+  return out;
+}
+
+/**
+ * Parse a warmup duration draft.
+ * - `3` or `3:` → 3 minutes
+ * - `3:30` → 3 min 30 sec
+ * - `:45` → 45 seconds
+ */
+export function parseWarmupDurationInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.includes(":")) {
+    const [minutesPart, secondsPart = ""] = trimmed.split(":");
+    if (trimmed.indexOf(":") !== trimmed.lastIndexOf(":")) return null;
+    if (secondsPart.length > 2) return null;
+    const minutes = minutesPart === "" ? 0 : Number(minutesPart);
+    const seconds = secondsPart === "" ? 0 : Number(secondsPart);
+    if (
+      !Number.isFinite(minutes) ||
+      !Number.isFinite(seconds) ||
+      minutes < 0 ||
+      seconds < 0 ||
+      seconds >= 60
+    ) {
+      return null;
+    }
+    return Math.floor(minutes) * 60 + Math.floor(seconds);
+  }
+
+  if (!/^\d+$/.test(trimmed)) return null;
+  const minutes = Number(trimmed);
+  if (!Number.isFinite(minutes) || minutes < 0) return null;
+  return Math.floor(minutes) * 60;
+}
+
 export function resolveWarmupTiming(
   format: WarmupFormat,
   custom?: WarmupTiming | null
@@ -89,10 +158,10 @@ export function resolveWarmupTiming(
     return PRESET_TIMING.three_three_one_shared;
   }
   return {
-    hittingMinutes:
-      custom?.hittingMinutes ?? DEFAULT_CUSTOM_WARMUP_TIMING.hittingMinutes,
-    servingMinutes:
-      custom?.servingMinutes ?? DEFAULT_CUSTOM_WARMUP_TIMING.servingMinutes,
+    hittingSeconds:
+      custom?.hittingSeconds ?? DEFAULT_CUSTOM_WARMUP_TIMING.hittingSeconds,
+    servingSeconds:
+      custom?.servingSeconds ?? DEFAULT_CUSTOM_WARMUP_TIMING.servingSeconds,
   };
 }
 
@@ -103,19 +172,33 @@ export function formatWarmupFormatLabel(
   if (format !== "custom") return WARMUP_LABELS[format];
   const timing = resolveWarmupTiming(format, custom);
   if (!timing) return "Custom";
-  return `Custom · ${timing.hittingMinutes}+${timing.servingMinutes} each`;
+  return `Custom · ${formatWarmupClock(timing.hittingSeconds)}+${formatWarmupClock(timing.servingSeconds)} each`;
 }
 
-export function warmupMinutesForFormat(
+/** Total reserved warmup length in whole seconds. */
+export function warmupSecondsForFormat(
   format: WarmupFormat,
   custom?: WarmupTiming | null
 ): number {
   const timing = resolveWarmupTiming(format, custom);
   if (!timing) return 0;
   if (usesSharedServe(format)) {
-    return 2 * timing.hittingMinutes + timing.servingMinutes;
+    return 2 * timing.hittingSeconds + timing.servingSeconds;
   }
-  return 2 * (timing.hittingMinutes + timing.servingMinutes);
+  return 2 * (timing.hittingSeconds + timing.servingSeconds);
+}
+
+/**
+ * Whole minutes reserved for auto-scheduling (ceil so partial minutes
+ * still leave enough court turnaround).
+ */
+export function warmupMinutesForFormat(
+  format: WarmupFormat,
+  custom?: WarmupTiming | null
+): number {
+  const seconds = warmupSecondsForFormat(format, custom);
+  if (seconds <= 0) return 0;
+  return Math.ceil(seconds / 60);
 }
 
 /**
@@ -133,8 +216,8 @@ export function warmupPhasesForFormat(
   const timing = resolveWarmupTiming(format, custom);
   if (!timing) return [];
 
-  const hittingSeconds = Math.max(0, timing.hittingMinutes) * 60;
-  const servingSeconds = Math.max(0, timing.servingMinutes) * 60;
+  const hittingSeconds = Math.max(0, timing.hittingSeconds);
+  const servingSeconds = Math.max(0, timing.servingSeconds);
   if (hittingSeconds + servingSeconds <= 0) return [];
 
   const first =

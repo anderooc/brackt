@@ -120,8 +120,8 @@ export interface MatchConsoleContract {
     setTargetScore: number;
     tiebreakTargetScore: number;
     warmupFormat: MatchConsoleWarmupFormat;
-    warmupHittingMinutes: number | null;
-    warmupServingMinutes: number | null;
+    warmupHittingSeconds: number | null;
+    warmupServingSeconds: number | null;
   };
   scoreState: MatchConsoleScoreState;
   crew: MatchConsoleRefCrewState;

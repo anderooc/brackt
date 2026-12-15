@@ -88,8 +88,8 @@ export interface TournamentPoolSettingsContract {
   setTargetScore: number;
   tiebreakTargetScore: number;
   warmupFormat: "none" | "three_three_one" | "three_three_one_shared" | "custom";
-  warmupHittingMinutes: number | null;
-  warmupServingMinutes: number | null;
+  warmupHittingSeconds: number | null;
+  warmupServingSeconds: number | null;
   poolTiebreakCriteria: Array<
     "match_record" | "set_record" | "point_diff" | "head_to_head"
   >;

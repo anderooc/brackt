@@ -152,8 +152,8 @@ export async function TournamentPoolPlayPanel({
             setTargetScore={tournament.setTargetScore}
             tiebreakTargetScore={tournament.tiebreakTargetScore}
             warmupFormat={tournament.warmupFormat}
-            warmupHittingMinutes={tournament.warmupHittingMinutes}
-            warmupServingMinutes={tournament.warmupServingMinutes}
+            warmupHittingSeconds={tournament.warmupHittingSeconds}
+            warmupServingSeconds={tournament.warmupServingSeconds}
             poolTiebreakCriteria={tournament.poolTiebreakCriteria}
           />
           {scheduleGroups.length > 0 && (
