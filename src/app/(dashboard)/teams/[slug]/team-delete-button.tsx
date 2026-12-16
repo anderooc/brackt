@@ -24,6 +24,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DeleteConfirmNameSample } from "@/components/delete-confirm-name-sample";
 import {
   Dialog,
   DialogContent,
@@ -102,9 +103,7 @@ export function TeamDeleteButton({
             <Label htmlFor="delete-team-confirm" className="sr-only">
               Team name
             </Label>
-            <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm font-medium">
-              {teamName}
-            </p>
+            <DeleteConfirmNameSample name={teamName} />
             <Input
               id="delete-team-confirm"
               value={confirmText}

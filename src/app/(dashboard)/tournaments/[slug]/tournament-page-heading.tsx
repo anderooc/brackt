@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DeleteConfirmNameSample } from "@/components/delete-confirm-name-sample";
 import { DatePickerField } from "@/components/date-picker";
 import {
   DropdownMenu,
@@ -549,9 +550,7 @@ export function TournamentPageHeading({
                 <Label htmlFor="delete-tournament-confirm" className="sr-only">
                   Tournament name
                 </Label>
-                <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm font-medium">
-                  {name}
-                </p>
+                <DeleteConfirmNameSample name={name} />
                 <Input
                   id="delete-tournament-confirm"
                   value={confirmText}

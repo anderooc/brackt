@@ -24,6 +24,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DeleteConfirmNameSample } from "@/components/delete-confirm-name-sample";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
@@ -327,9 +328,7 @@ export function TeamRow({ team, layout = "table" }: Props) {
             <Label htmlFor={`delete-team-confirm-${team.id}`} className="sr-only">
               Team name
             </Label>
-            <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm font-medium">
-              {name}
-            </p>
+            <DeleteConfirmNameSample name={name} />
             <Input
               id={`delete-team-confirm-${team.id}`}
               value={confirmText}
