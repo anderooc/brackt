@@ -28,7 +28,10 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronDown, Settings2 } from "lucide-react";
-import { updateTournamentMatchFormat } from "../../actions";
+import {
+  acknowledgePoolSettings,
+  updateTournamentMatchFormat,
+} from "../../actions";
 import {
   formatMatchFormatHint,
   formatMatchFormatLabel,
@@ -167,6 +170,7 @@ export function PoolMatchFormatPanel({
   warmupHittingSeconds,
   warmupServingSeconds,
   poolTiebreakCriteria,
+  poolSettingsSavedAt,
 }: {
   tournamentId: string;
   matchFormat: MatchFormat;
@@ -177,12 +181,17 @@ export function PoolMatchFormatPanel({
   warmupHittingSeconds: number | null;
   warmupServingSeconds: number | null;
   poolTiebreakCriteria: PoolTiebreakCriterion[];
+  poolSettingsSavedAt: string | Date | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [standingsOpen, setStandingsOpen] = useState(false);
+  const [warmupSetupOpen, setWarmupSetupOpen] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(
+    () => poolSettingsSavedAt != null
+  );
 
   const standingsRef = useRef<HTMLElement>(null);
   const warmupSetupRef = useRef<HTMLDivElement>(null);
@@ -231,8 +240,13 @@ export function PoolMatchFormatPanel({
     );
     setDraftTiebreakCriteria(poolTiebreakCriteria);
     setStandingsOpen(false);
+    setWarmupSetupOpen(false);
     setError(null);
   }
+
+  useEffect(() => {
+    setAcknowledged(poolSettingsSavedAt != null);
+  }, [poolSettingsSavedAt]);
 
   useEffect(() => {
     if (!open || !standingsOpen) return;
@@ -240,9 +254,29 @@ export function PoolMatchFormatPanel({
   }, [open, standingsOpen]);
 
   useEffect(() => {
-    if (!open || draftWarmupFormat !== "custom") return;
+    if (!open || !warmupSetupOpen || draftWarmupFormat !== "custom") return;
     scrollElementIntoDialogCenter(warmupSetupRef.current);
-  }, [open, draftWarmupFormat]);
+  }, [open, warmupSetupOpen, draftWarmupFormat]);
+
+  function acknowledgeReviewedSettings() {
+    if (acknowledged) return;
+    setAcknowledged(true);
+    void acknowledgePoolSettings(tournamentId).then((result) => {
+      if ("error" in result && result.error) {
+        setAcknowledged(false);
+        return;
+      }
+      startTransition(() => {
+        router.refresh();
+      });
+    });
+  }
+
+  function closeDialog() {
+    setError(null);
+    acknowledgeReviewedSettings();
+    setOpen(false);
+  }
 
   function normalizeDurationDraft(
     raw: string,
@@ -297,8 +331,9 @@ export function PoolMatchFormatPanel({
       setSaving(false);
       return;
     }
-    setOpen(false);
     setSaving(false);
+    setAcknowledged(true);
+    closeDialog();
     startTransition(() => {
       router.refresh();
     });
@@ -373,9 +408,12 @@ export function PoolMatchFormatPanel({
         open={open}
         onOpenChange={(next) => {
           if (saving && next) return;
-          if (next) resetDrafts();
-          else setError(null);
-          setOpen(next);
+          if (next) {
+            resetDrafts();
+            setOpen(true);
+            return;
+          }
+          closeDialog();
         }}
       >
         <DialogContent
@@ -512,6 +550,8 @@ export function PoolMatchFormatPanel({
                           )
                         : current
                     );
+                  } else {
+                    setWarmupSetupOpen(false);
                   }
                 }}
                 disabled={saving}
@@ -540,105 +580,126 @@ export function PoolMatchFormatPanel({
               </Select>
 
               {showCustomWarmupSetup ? (
-                <div
-                  ref={warmupSetupRef}
-                  className="space-y-3 rounded-md border border-border/80 bg-muted/15 px-3 py-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-foreground">
-                      Warmup timer setup
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Enter times as m:ss. Each team runs hitting, then
-                      serving.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1.5">
-                      <Label
-                        htmlFor="pool-warmup-hitting"
-                        className="text-xs font-normal text-muted-foreground"
-                      >
-                        Hitting
-                      </Label>
-                      <Input
-                        id="pool-warmup-hitting"
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="3:00"
-                        value={draftHittingDuration}
-                        onChange={(e) =>
-                          setDraftHittingDuration(
-                            sanitizeWarmupDurationDraft(e.target.value)
-                          )
-                        }
-                        onBlur={() =>
-                          normalizeDurationDraft(
-                            draftHittingDuration,
-                            setDraftHittingDuration
-                          )
-                        }
-                        disabled={saving}
-                        className={DURATION_INPUT_CLASS}
-                        aria-label="Hitting time per team"
-                      />
+                <div ref={warmupSetupRef} className="space-y-2">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-2 rounded-md border border-border/80 bg-muted/20 px-3 py-2 text-left transition-colors hover:bg-muted/35"
+                    aria-expanded={warmupSetupOpen}
+                    onClick={() => setWarmupSetupOpen((prev) => !prev)}
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-foreground">
+                        Warmup timer setup
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        Hitting {formatWarmupClock(customTiming.hittingSeconds)}{" "}
+                        · Serving{" "}
+                        {formatWarmupClock(customTiming.servingSeconds)} per
+                        team
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                        warmupSetupOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+
+                  {warmupSetupOpen ? (
+                    <div className="space-y-3 rounded-md border border-border/80 bg-muted/15 px-3 py-3">
+                      <p className="text-xs text-muted-foreground">
+                        Enter times as m:ss. Each team runs hitting, then
+                        serving.
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1.5">
+                          <Label
+                            htmlFor="pool-warmup-hitting"
+                            className="text-xs font-normal text-muted-foreground"
+                          >
+                            Hitting
+                          </Label>
+                          <Input
+                            id="pool-warmup-hitting"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="3:00"
+                            value={draftHittingDuration}
+                            onChange={(e) =>
+                              setDraftHittingDuration(
+                                sanitizeWarmupDurationDraft(e.target.value)
+                              )
+                            }
+                            onBlur={() =>
+                              normalizeDurationDraft(
+                                draftHittingDuration,
+                                setDraftHittingDuration
+                              )
+                            }
+                            disabled={saving}
+                            className={DURATION_INPUT_CLASS}
+                            aria-label="Hitting time per team"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label
+                            htmlFor="pool-warmup-serving"
+                            className="text-xs font-normal text-muted-foreground"
+                          >
+                            Serving
+                          </Label>
+                          <Input
+                            id="pool-warmup-serving"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="1:00"
+                            value={draftServingDuration}
+                            onChange={(e) =>
+                              setDraftServingDuration(
+                                sanitizeWarmupDurationDraft(e.target.value)
+                              )
+                            }
+                            onBlur={() =>
+                              normalizeDurationDraft(
+                                draftServingDuration,
+                                setDraftServingDuration
+                              )
+                            }
+                            disabled={saving}
+                            className={DURATION_INPUT_CLASS}
+                            aria-label="Serving time per team"
+                          />
+                        </div>
+                      </div>
+                      <ol className="space-y-1 text-xs text-muted-foreground">
+                        <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
+                          <span>1st team · hitting</span>
+                          <span className="tabular-nums text-foreground">
+                            {formatWarmupClock(customTiming.hittingSeconds)}
+                          </span>
+                        </li>
+                        <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
+                          <span>1st team · serving</span>
+                          <span className="tabular-nums text-foreground">
+                            {formatWarmupClock(customTiming.servingSeconds)}
+                          </span>
+                        </li>
+                        <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
+                          <span>2nd team · hitting</span>
+                          <span className="tabular-nums text-foreground">
+                            {formatWarmupClock(customTiming.hittingSeconds)}
+                          </span>
+                        </li>
+                        <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
+                          <span>2nd team · serving</span>
+                          <span className="tabular-nums text-foreground">
+                            {formatWarmupClock(customTiming.servingSeconds)}
+                          </span>
+                        </li>
+                      </ol>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label
-                        htmlFor="pool-warmup-serving"
-                        className="text-xs font-normal text-muted-foreground"
-                      >
-                        Serving
-                      </Label>
-                      <Input
-                        id="pool-warmup-serving"
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="1:00"
-                        value={draftServingDuration}
-                        onChange={(e) =>
-                          setDraftServingDuration(
-                            sanitizeWarmupDurationDraft(e.target.value)
-                          )
-                        }
-                        onBlur={() =>
-                          normalizeDurationDraft(
-                            draftServingDuration,
-                            setDraftServingDuration
-                          )
-                        }
-                        disabled={saving}
-                        className={DURATION_INPUT_CLASS}
-                        aria-label="Serving time per team"
-                      />
-                    </div>
-                  </div>
-                  <ol className="space-y-1 text-xs text-muted-foreground">
-                    <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
-                      <span>1st team · hitting</span>
-                      <span className="tabular-nums text-foreground">
-                        {formatWarmupClock(customTiming.hittingSeconds)}
-                      </span>
-                    </li>
-                    <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
-                      <span>1st team · serving</span>
-                      <span className="tabular-nums text-foreground">
-                        {formatWarmupClock(customTiming.servingSeconds)}
-                      </span>
-                    </li>
-                    <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
-                      <span>2nd team · hitting</span>
-                      <span className="tabular-nums text-foreground">
-                        {formatWarmupClock(customTiming.hittingSeconds)}
-                      </span>
-                    </li>
-                    <li className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5">
-                      <span>2nd team · serving</span>
-                      <span className="tabular-nums text-foreground">
-                        {formatWarmupClock(customTiming.servingSeconds)}
-                      </span>
-                    </li>
-                  </ol>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -768,7 +829,7 @@ export function PoolMatchFormatPanel({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={closeDialog}
                 disabled={saving}
               >
                 Cancel

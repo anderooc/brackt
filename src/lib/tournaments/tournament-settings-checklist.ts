@@ -95,9 +95,9 @@ export function poolSettingsChecklistHint(
   input: PoolSettingsCheckInput
 ): string {
   if (poolSettingsUseDefaults(input)) {
-    return "Play › Pools: open Pool settings and save scoring rules and tiebreak order (defaults are fine).";
+    return "Play › Pools: open Pool settings to review scoring and tiebreaks (defaults are fine), then close.";
   }
-  return "Play › Pools: review Pool settings before generating matches.";
+  return "Play › Pools: open Pool settings once to confirm rules before generating matches.";
 }
 
 export function bracketSettingsChecklistHint(
