@@ -18,7 +18,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { format as formatDate } from "date-fns";
@@ -46,6 +46,8 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import {
   buildMatchScoreState,
+  defaultSetPointCap,
+  isSetComplete,
   matchPhase,
   targetForSet,
   type MatchPhase,
@@ -150,20 +152,42 @@ export function MatchConsole({
     startedAt: match.startedAt ? new Date(match.startedAt) : null,
   });
 
+  const startingScore = settings.setStartingScore;
+  /** Live scorekeeper values — keep the set tracker in sync before the save lands. */
+  const [liveDraft, setLiveDraft] = useState<{
+    setNumber: number;
+    teamAScore: number;
+    teamBScore: number;
+  } | null>(null);
+
+  const setsForTracker = useMemo(() => {
+    const stored = match.sets.map((s) => ({
+      teamAScore: s.teamAScore,
+      teamBScore: s.teamBScore,
+    }));
+    if (!liveDraft) return stored;
+    const next = [...stored];
+    const index = liveDraft.setNumber - 1;
+    while (next.length <= index) {
+      next.push({ teamAScore: startingScore, teamBScore: startingScore });
+    }
+    next[index] = {
+      teamAScore: liveDraft.teamAScore,
+      teamBScore: liveDraft.teamBScore,
+    };
+    return next;
+  }, [match.sets, liveDraft, startingScore]);
+
   const scoreState = buildMatchScoreState(
     {
       format: settings.matchFormat,
       targetScore: settings.setTargetScore,
       tiebreakTargetScore: settings.tiebreakTargetScore,
     },
-    match.sets.map((s) => ({
-      teamAScore: s.teamAScore,
-      teamBScore: s.teamBScore,
-    }))
+    setsForTracker
   );
 
   const liveSetNumber = scoreState.currentSetNumber;
-  const startingScore = settings.setStartingScore;
 
   const teamAName = match.teamA?.name ?? "TBD";
   const teamBName = match.teamB?.name ?? "TBD";
@@ -181,6 +205,7 @@ export function MatchConsole({
   // below follows the live set instead.
   useEffect(() => {
     setSelectedSetNumber(liveSetNumber);
+    setLiveDraft(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match.id]);
 
@@ -581,6 +606,7 @@ export function MatchConsole({
             onFlipSides={() => setSidesFlipped((f) => !f)}
             onSelectSet={setSelectedSetNumber}
             editingPastSet={editingPastSet}
+            onLiveScoresChange={setLiveDraft}
           />
           ) : null}
           {canRunLifecycle ? (
@@ -718,14 +744,19 @@ export function MatchConsole({
                 <span className="flex items-center gap-2">
                   <span className="font-medium">Set {entry.setNumber}</span>
                   <span className="text-xs text-muted-foreground">
-                    to {entry.target}
+                    to {entry.target} · cap {defaultSetPointCap(entry.target)}
                   </span>
-                  {selected && (
+                  {entry.complete && (
+                    <span className="text-xs font-medium text-muted-foreground">
+                      done
+                    </span>
+                  )}
+                  {selected && !entry.complete && (
                     <span className="text-xs font-medium text-primary">
                       {editingPastSet ? "editing" : "current"}
                     </span>
                   )}
-                  {!selected && isLive && (
+                  {!selected && isLive && !entry.complete && (
                     <span className="text-xs font-medium text-muted-foreground">
                       live
                     </span>
@@ -777,6 +808,7 @@ function Scorekeeper({
   onFlipSides,
   onSelectSet,
   editingPastSet,
+  onLiveScoresChange,
 }: {
   matchId: string;
   tournamentSlug: string;
@@ -792,6 +824,13 @@ function Scorekeeper({
   onFlipSides: () => void;
   onSelectSet: (setNumber: number) => void;
   editingPastSet: boolean;
+  onLiveScoresChange: (
+    draft: {
+      setNumber: number;
+      teamAScore: number;
+      teamBScore: number;
+    } | null
+  ) => void;
 }) {
   const router = useRouter();
   const [a, setA] = useState(initialA);
@@ -803,10 +842,21 @@ function Scorekeeper({
   // Saves run one at a time so an older score can never land after a newer one.
   const saveChain = useRef<Promise<void>>(Promise.resolve());
   const mounted = useRef(true);
+  const setComplete = isSetComplete(a, b, target);
 
   useEffect(() => {
     latest.current = { a, b };
   }, [a, b]);
+
+  useEffect(() => {
+    onLiveScoresChange({ setNumber, teamAScore: a, teamBScore: b });
+  }, [a, b, setNumber, onLiveScoresChange]);
+
+  useEffect(() => {
+    return () => {
+      onLiveScoresChange(null);
+    };
+  }, [onLiveScoresChange]);
 
   const enqueueSave = useCallback(
     (scoreA: number, scoreB: number) => {
@@ -857,14 +907,16 @@ function Scorekeeper({
   useEffect(() => {
     if (!dirtyRef.current) return;
     if (timer.current) clearTimeout(timer.current);
+    // Flush immediately when the set is decided so finalize / next set aren't delayed.
+    const delay = isSetComplete(a, b, target) ? 0 : SAVE_DEBOUNCE_MS;
     timer.current = setTimeout(() => {
       timer.current = null;
       enqueueSave(a, b);
-    }, SAVE_DEBOUNCE_MS);
+    }, delay);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [a, b, enqueueSave]);
+  }, [a, b, target, enqueueSave]);
 
   useEffect(() => {
     mounted.current = true;
@@ -895,11 +947,17 @@ function Scorekeeper({
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <div className="min-w-0">
           <CardTitle className="text-sm">
-            Set {setNumber} · to {target}
+            Set {setNumber} · to {target} (cap {defaultSetPointCap(target)})
+            {setComplete ? " · set over" : ""}
           </CardTitle>
           {editingPastSet && (
             <p className="mt-0.5 text-xs text-muted-foreground">
               Editing a previous set
+            </p>
+          )}
+          {!editingPastSet && setComplete && (
+            <p className="mt-0.5 text-xs font-medium text-primary">
+              Winning score reached — advancing…
             </p>
           )}
         </div>

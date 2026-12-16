@@ -21,6 +21,7 @@ import type {
   MatchConsoleRefCrewRole,
 } from "@/lib/api/contracts/match-console";
 import { formatCourtLabel } from "@/lib/tournaments/court-display";
+import { isSetComplete } from "@/lib/tournaments/match-format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -468,6 +469,7 @@ function Scorekeeper({
   useEffect(() => {
     if (!dirtyRef.current) return;
     if (timer.current) clearTimeout(timer.current);
+    const delay = isSetComplete(a, b, target) ? 0 : SAVE_DEBOUNCE_MS;
     timer.current = setTimeout(() => {
       const sent = { a, b };
       void (async () => {
@@ -481,11 +483,11 @@ function Scorekeeper({
           setSaving(false);
         }
       })();
-    }, SAVE_DEBOUNCE_MS);
+    }, delay);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [a, b, onSave, setNumber]);
+  }, [a, b, target, onSave, setNumber]);
 
   function bump(team: "a" | "b", delta: number) {
     if (disabled) return;

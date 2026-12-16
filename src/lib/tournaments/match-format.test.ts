@@ -21,9 +21,25 @@ import assert from "node:assert/strict";
 import {
   completedSetsForFormat,
   evaluateMatchOutcome,
+  isSetComplete,
   setStartingScoreForMatch,
   shouldAutoFinalizeAfterScoreSave,
 } from "./match-format";
+
+describe("isSetComplete", () => {
+  it("ends at target with a two-point lead", () => {
+    assert.equal(isSetComplete(25, 23, 25), true);
+    assert.equal(isSetComplete(25, 24, 25), false);
+    assert.equal(isSetComplete(24, 22, 25), false);
+  });
+
+  it("requires +2 after deuce until the hard cap", () => {
+    assert.equal(isSetComplete(26, 24, 25), true);
+    assert.equal(isSetComplete(26, 25, 25), false);
+    assert.equal(isSetComplete(27, 26, 25), true);
+    assert.equal(isSetComplete(17, 16, 15), true);
+  });
+});
 
 describe("setStartingScoreForMatch", () => {
   const tournament = {

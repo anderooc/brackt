@@ -124,15 +124,26 @@ export function matchPhase(match: {
 }
 
 /**
- * A set is complete once a team reaches the target score with at least a
- * two-point lead (standard volleyball win-by-two, no hard cap).
+ * Hard point cap for a set (first to this score wins even at 1-point margin).
+ * Default is target + 2 (e.g. 27 when playing to 25, 17 when playing to 15).
+ */
+export function defaultSetPointCap(target: number): number {
+  return target + 2;
+}
+
+/**
+ * A set is complete when:
+ * - a team reaches the target with at least a two-point lead, or
+ * - a team reaches the hard cap first (win by one is enough at the cap).
  */
 export function isSetComplete(
   teamAScore: number,
   teamBScore: number,
-  target: number
+  target: number,
+  pointCap: number = defaultSetPointCap(target)
 ): boolean {
   const top = Math.max(teamAScore, teamBScore);
+  if (top >= pointCap) return true;
   return top >= target && Math.abs(teamAScore - teamBScore) >= 2;
 }
 
