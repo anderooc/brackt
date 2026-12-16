@@ -182,6 +182,7 @@ async function buildOverview(
     canCheckIn,
     canSchedule,
     preparationLockedReason,
+    inProgressReadiness,
   ] = await Promise.all([
     loadDivisionRows(tournament.id),
     loadCourtCount(tournament.id),
@@ -192,6 +193,7 @@ async function buildOverview(
     canCheckInRegistrations(tournament, user),
     canScheduleMatches(tournament, user),
     Promise.resolve(tournamentPreparationLockedReason(tournament)),
+    getTournamentInProgressReadiness(tournament),
   ]);
   const canAssignPools = await canAssignTeamsToPools(
     tournament,
@@ -236,6 +238,11 @@ async function buildOverview(
     hasPoolsReleased: hasReleasedPoolPlay,
     hasSeededBrackets: playSignals.hasSeededBrackets,
     hasScheduledMatches: playSignals.hasScheduledMatches,
+    unconfirmedRosterCount: inProgressReadiness.unconfirmedRosterCount,
+    paymentEnabled: tournament.paymentEnabled,
+    unsettledPaymentCount: inProgressReadiness.unsettledPaymentCount,
+    waiverEnabled: tournament.waiverEnabled,
+    incompleteWaiverCount: inProgressReadiness.incompleteWaiverCount,
   });
 
   return {

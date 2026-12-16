@@ -334,8 +334,8 @@ export async function canRefereeMatch(
   userTeamIds: Iterable<string>
 ): Promise<boolean> {
   if (isTournamentArchived(tournament.date)) return false;
-  if (await resolveCanRunTournamentDayOps(tournament, user)) return true;
   if (tournament.status !== "in_progress") return false;
+  if (await resolveCanRunTournamentDayOps(tournament, user)) return true;
   if (!match.refTeamId) return false;
   const ids =
     userTeamIds instanceof Set ? userTeamIds : new Set(userTeamIds);
@@ -389,6 +389,14 @@ export function hostChecklistSteps(input: {
   hasPoolsReleased: boolean;
   hasSeededBrackets: boolean;
   hasScheduledMatches: boolean;
+  /** Confirmed/checked-in teams still missing roster confirmation */
+  unconfirmedRosterCount?: number;
+  paymentEnabled?: boolean;
+  /** Teams with unpaid/submitted payment (null/omit when payment disabled) */
+  unsettledPaymentCount?: number | null;
+  waiverEnabled?: boolean;
+  /** Teams with incomplete waivers (null/omit when waiver disabled) */
+  incompleteWaiverCount?: number | null;
 }): HostChecklistStep[] {
   const {
     status,
@@ -414,6 +422,11 @@ export function hostChecklistSteps(input: {
     hasPoolsReleased,
     hasSeededBrackets,
     hasScheduledMatches,
+    unconfirmedRosterCount = 0,
+    paymentEnabled = false,
+    unsettledPaymentCount = null,
+    waiverEnabled = false,
+    incompleteWaiverCount = null,
   } = input;
 
   const isPoolToBracket = playFormat === "pool_to_bracket";
@@ -447,6 +460,11 @@ export function hostChecklistSteps(input: {
     hasScheduledMatches,
   });
 
+  const confirmDone =
+    status !== "draft" &&
+    status !== "registration_open" &&
+    (registrationCount === 0 || pendingCount === 0);
+
   const steps: HostChecklistStep[] = [
     {
       id: "listing",
@@ -471,10 +489,7 @@ export function hostChecklistSteps(input: {
     {
       id: "confirm",
       label: "Close registration & confirm teams",
-      done:
-        status !== "draft" &&
-        status !== "registration_open" &&
-        (registrationCount === 0 || pendingCount === 0),
+      done: confirmDone,
       hint:
         pendingCount > 0
           ? `${pendingCount} pending approval in Teams › Pending`
@@ -509,41 +524,95 @@ export function hostChecklistSteps(input: {
         ? undefined
         : bracketSettingsChecklistHint(bracketSettingsInput),
     });
+  }
+
+  // Schedule before release so hosts set times before publishing the schedule.
+  steps.push({
+    id: "schedule",
+    label: "Schedule matches",
+    done: hasScheduledMatches,
+    hint: "Assign courts and start times in Play › Matches.",
+  });
+
+  if (isPoolToBracket) {
     steps.push({
       id: "release",
       label: "Release pools to teams",
       done: hasPoolsReleased,
       hint: "Play › Pools: release when schedules are ready for captains and fans to view.",
     });
+  }
+
+  const playStarted = status === "in_progress" || status === "completed";
+  // Day-of compliance only after teams are confirmed — avoids padding
+  // progress while registration is still open.
+  const showDayOfCompliance = confirmDone;
+
+  let dayOfReady = true;
+  if (showDayOfCompliance) {
+    const rostersDone = playStarted || unconfirmedRosterCount === 0;
+    steps.push({
+      id: "rosters",
+      label: "Confirm all team rosters",
+      done: rostersDone,
+      hint: rostersDone
+        ? undefined
+        : `${unconfirmedRosterCount} team${unconfirmedRosterCount === 1 ? "" : "s"} still need roster confirmation in Teams.`,
+    });
+
+    let paymentsDone = true;
+    if (paymentEnabled) {
+      const unsettled = unsettledPaymentCount ?? 0;
+      paymentsDone = playStarted || unsettled === 0;
+      steps.push({
+        id: "payments",
+        label: "Settle team payments",
+        done: paymentsDone,
+        hint: paymentsDone
+          ? undefined
+          : `${unsettled} team${unsettled === 1 ? "" : "s"} still need payment confirmed or waived in Payment.`,
+      });
+    }
+
+    let waiversDone = true;
+    if (waiverEnabled) {
+      const incomplete = incompleteWaiverCount ?? 0;
+      waiversDone = playStarted || incomplete === 0;
+      steps.push({
+        id: "waivers",
+        label: "Complete team waivers",
+        done: waiversDone,
+        hint: waiversDone
+          ? undefined
+          : `${incomplete} team${incomplete === 1 ? "" : "s"} still need waivers finished or host-checked off in Waiver.`,
+      });
+    }
+
+    dayOfReady = rostersDone && paymentsDone && waiversDone;
+  }
+
+  steps.push({
+    id: "run",
+    label: "Run event (live scoring)",
+    done: playStarted,
+    hint: playStarted
+      ? undefined
+      : !showDayOfCompliance
+        ? "Close registration and confirm teams before starting the event."
+        : dayOfReady
+          ? "Set status to In progress on event day."
+          : "Confirm all rosters and finish payment/waivers (or check them off as host) before setting status to In progress.",
+  });
+
+  // Bracket seeding happens after pool play finishes — after the event starts.
+  if (isPoolToBracket) {
     steps.push({
       id: "bracket",
       label: "Seed brackets from pool play",
       done: hasSeededBrackets,
       hint: "Play › Bracket: brackets seed automatically when every pool finishes.",
     });
-  } else {
-    steps.push({
-      id: "bracket",
-      label: "Confirm bracket is seeded",
-      done: hasSeededBrackets,
-      hint: "Play › Bracket: teams appear once pool seeding is saved.",
-    });
   }
-
-  steps.push(
-    {
-      id: "schedule",
-      label: "Schedule matches",
-      done: hasScheduledMatches,
-      hint: "Assign courts and start times in Play › Matches.",
-    },
-    {
-      id: "run",
-      label: "Run event (live scoring)",
-      done: status === "in_progress" || status === "completed",
-      hint: "Set status to In progress on event day.",
-    }
-  );
 
   return steps;
 }

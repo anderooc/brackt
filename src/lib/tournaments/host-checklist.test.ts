@@ -71,7 +71,18 @@ describe("hostChecklistSteps", () => {
     );
   });
 
-  it("includes pool settings but not bracket tiers for single elimination", () => {
+  it("orders schedule before release and bracket seed after run", () => {
+    const steps = hostChecklistSteps({
+      ...base,
+      playFormat: "pool_to_bracket",
+    });
+    const ids = steps.map((s) => s.id);
+    assert.ok(ids.indexOf("schedule") < ids.indexOf("release"));
+    assert.ok(ids.indexOf("run") < ids.indexOf("bracket"));
+    assert.ok(ids.indexOf("bracket-settings") < ids.indexOf("schedule"));
+  });
+
+  it("omits bracket checklist steps for single elimination", () => {
     const steps = hostChecklistSteps({
       ...base,
       playFormat: "single_elimination",
@@ -83,6 +94,7 @@ describe("hostChecklistSteps", () => {
     const ids = steps.map((s) => s.id);
     assert.ok(ids.includes("pool-settings"));
     assert.equal(ids.includes("bracket-settings"), false);
+    assert.equal(ids.includes("bracket"), false);
     assert.equal(ids.includes("release"), false);
   });
 
@@ -93,6 +105,64 @@ describe("hostChecklistSteps", () => {
       playFormat: "pool_to_bracket",
     });
     assert.equal(steps.find((s) => s.id === "confirm")?.done, false);
+  });
+
+  it("omits day-of compliance steps until registration is confirmed", () => {
+    const steps = hostChecklistSteps({
+      ...base,
+      status: "registration_open",
+      playFormat: "pool_to_bracket",
+      paymentEnabled: true,
+      waiverEnabled: true,
+      unconfirmedRosterCount: 2,
+      unsettledPaymentCount: 1,
+      incompleteWaiverCount: 3,
+    });
+    const ids = steps.map((s) => s.id);
+    assert.equal(ids.includes("rosters"), false);
+    assert.equal(ids.includes("payments"), false);
+    assert.equal(ids.includes("waivers"), false);
+    assert.ok(ids.includes("run"));
+  });
+
+  it("adds roster/payment/waiver day-of steps and blocks run hint", () => {
+    const steps = hostChecklistSteps({
+      ...base,
+      playFormat: "pool_to_bracket",
+      unconfirmedRosterCount: 2,
+      paymentEnabled: true,
+      unsettledPaymentCount: 1,
+      waiverEnabled: true,
+      incompleteWaiverCount: 3,
+    });
+    const ids = steps.map((s) => s.id);
+    assert.ok(ids.includes("rosters"));
+    assert.ok(ids.includes("payments"));
+    assert.ok(ids.includes("waivers"));
+    assert.ok(ids.indexOf("rosters") < ids.indexOf("run"));
+    assert.ok(ids.indexOf("waivers") < ids.indexOf("run"));
+    assert.equal(steps.find((s) => s.id === "rosters")?.done, false);
+    assert.equal(steps.find((s) => s.id === "payments")?.done, false);
+    assert.equal(steps.find((s) => s.id === "waivers")?.done, false);
+    assert.match(
+      steps.find((s) => s.id === "run")?.hint ?? "",
+      /Confirm all rosters/
+    );
+  });
+
+  it("omits payment and waiver steps when those features are off", () => {
+    const steps = hostChecklistSteps({
+      ...base,
+      playFormat: "single_elimination",
+      paymentEnabled: false,
+      waiverEnabled: false,
+      unconfirmedRosterCount: 0,
+    });
+    const ids = steps.map((s) => s.id);
+    assert.ok(ids.includes("rosters"));
+    assert.equal(ids.includes("payments"), false);
+    assert.equal(ids.includes("waivers"), false);
+    assert.equal(steps.find((s) => s.id === "rosters")?.done, true);
   });
 });
 

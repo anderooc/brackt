@@ -114,6 +114,12 @@ function stepAction(
       return link(tab("bracket"), "Open bracket");
     case "schedule":
       return link(tab("matches", "pool-play", "bracket"), "Schedule matches");
+    case "rosters":
+      return link(tab("teams"), "Review rosters");
+    case "payments":
+      return link(tab("payment"), "Settle payments");
+    case "waivers":
+      return link(tab("waiver"), "Review waivers");
     case "run":
       return status("in_progress", "Start event");
     default:
@@ -157,6 +163,12 @@ function stepDestination(
       return tab("pool-play");
     case "schedule":
       return tab("matches", "pool-play", "bracket");
+    case "rosters":
+      return tab("teams");
+    case "payments":
+      return tab("payment");
+    case "waivers":
+      return tab("waiver");
     case "run":
       return { kind: "link", href: `/tournaments/${ctx.slug}/scoring` };
     default:

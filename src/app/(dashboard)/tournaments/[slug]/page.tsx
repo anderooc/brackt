@@ -44,6 +44,7 @@ import {
   resolveIsTournamentOrganizer,
   tournamentPreparationLockedReason,
 } from "@/lib/tournaments/permissions";
+import { getTournamentInProgressReadiness } from "@/lib/tournaments/tournament-in-progress-readiness";
 import {
   getTournamentPlaySignals,
 } from "@/lib/tournaments/match-query";
@@ -347,6 +348,10 @@ export default async function TournamentDetailPage({
     settings: isOrganizer ? "Settings" : "Event info",
   });
 
+  const inProgressReadiness = isOrganizer
+    ? await getTournamentInProgressReadiness(tournament)
+    : null;
+
   const checklist = isOrganizer
     ? hostChecklistSteps({
         status: tournament.status,
@@ -372,6 +377,14 @@ export default async function TournamentDetailPage({
         hasPoolsReleased: hasReleasedPoolPlay,
         hasSeededBrackets: playSignals.hasSeededBrackets,
         hasScheduledMatches,
+        unconfirmedRosterCount:
+          inProgressReadiness?.unconfirmedRosterCount ?? 0,
+        paymentEnabled: tournament.paymentEnabled,
+        unsettledPaymentCount:
+          inProgressReadiness?.unsettledPaymentCount ?? null,
+        waiverEnabled: tournament.waiverEnabled,
+        incompleteWaiverCount:
+          inProgressReadiness?.incompleteWaiverCount ?? null,
       })
     : [];
 
