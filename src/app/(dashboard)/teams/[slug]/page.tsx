@@ -28,6 +28,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { and, asc, eq } from "drizzle-orm";
+import { teamRosterOrderBy } from "@/lib/roster/sort-roster";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { SmartBackLink } from "@/components/layout/smart-back-link";
@@ -88,7 +89,14 @@ export default async function TeamDetailPage({ params }: Props) {
         })
         .from(teamMembers)
         .innerJoin(users, eq(teamMembers.userId, users.id))
-        .where(eq(teamMembers.teamId, id)),
+        .where(eq(teamMembers.teamId, id))
+        .orderBy(
+          ...teamRosterOrderBy(
+            teamMembers.role,
+            teamMembers.jerseyNumber,
+            users.fullName
+          )
+        ),
       team.schoolId
         ? db
             .select({

@@ -24,7 +24,8 @@ import {
   users,
   waiverCompletions,
 } from "@/lib/db/schema";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { teamRosterOrderBy } from "@/lib/roster/sort-roster";
 import type { TournamentWaiverSettings } from "@/lib/tournaments/waiver-access";
 import { waiverSettingsFromTournament } from "@/lib/tournaments/waiver-access";
 
@@ -66,6 +67,7 @@ async function loadEventRosterForTeam(tournamentId: string, teamId: string) {
     .select({
       userId: tournamentRosterMembers.userId,
       role: tournamentRosterMembers.role,
+      jerseyNumber: tournamentRosterMembers.jerseyNumber,
       fullName: users.fullName,
     })
     .from(tournamentRosterMembers)
@@ -82,7 +84,13 @@ async function loadEventRosterForTeam(tournamentId: string, teamId: string) {
         eq(registrations.teamId, teamId)
       )
     )
-    .orderBy(asc(users.fullName));
+    .orderBy(
+      ...teamRosterOrderBy(
+        tournamentRosterMembers.role,
+        tournamentRosterMembers.jerseyNumber,
+        users.fullName
+      )
+    );
 }
 
 async function loadEventRostersForTeams(tournamentId: string, teamIds: string[]) {
@@ -92,6 +100,7 @@ async function loadEventRostersForTeams(tournamentId: string, teamIds: string[])
       teamId: tournamentRosterMembers.teamId,
       userId: tournamentRosterMembers.userId,
       role: tournamentRosterMembers.role,
+      jerseyNumber: tournamentRosterMembers.jerseyNumber,
       fullName: users.fullName,
     })
     .from(tournamentRosterMembers)
@@ -108,7 +117,13 @@ async function loadEventRostersForTeams(tournamentId: string, teamIds: string[])
         inArray(registrations.teamId, teamIds)
       )
     )
-    .orderBy(asc(users.fullName));
+    .orderBy(
+      ...teamRosterOrderBy(
+        tournamentRosterMembers.role,
+        tournamentRosterMembers.jerseyNumber,
+        users.fullName
+      )
+    );
 }
 
 export async function getTeamWaiverCompliance(

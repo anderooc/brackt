@@ -27,6 +27,7 @@ import {
   teams,
   users,
 } from "@/lib/db/schema";
+import { teamRosterOrderBy } from "@/lib/roster/sort-roster";
 import { isStandaloneTeam } from "@/lib/teams/verification";
 import type {
   TeamDetailContract,
@@ -99,7 +100,13 @@ export async function loadTeamDetailForViewer(
         .from(teamMembers)
         .innerJoin(users, eq(teamMembers.userId, users.id))
         .where(eq(teamMembers.teamId, team.id))
-        .orderBy(asc(teamMembers.role), asc(users.fullName)),
+        .orderBy(
+          ...teamRosterOrderBy(
+            teamMembers.role,
+            teamMembers.jerseyNumber,
+            users.fullName
+          )
+        ),
       team.schoolId
         ? db
             .select({
