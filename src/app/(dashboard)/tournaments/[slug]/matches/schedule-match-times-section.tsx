@@ -115,7 +115,9 @@ export function ScheduleMatchTimesSection({
   const [isRefreshing, startRefresh] = useTransition();
   const [open, setOpen] = useState(false);
   const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
-  const [interval, setInterval] = useState(DEFAULT_MATCH_INTERVAL_MINUTES);
+  const [intervalDraft, setIntervalDraft] = useState(
+    String(DEFAULT_MATCH_INTERVAL_MINUTES)
+  );
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
   const [clockError, setClockError] = useState<string | null>(null);
@@ -127,6 +129,18 @@ export function ScheduleMatchTimesSection({
     minutesToEntry(isoToMinutes(selectedGroup ? earliestScheduledIso(selectedGroup) : null))
   );
 
+  const parsedInterval = useMemo(() => {
+    const trimmed = intervalDraft.trim();
+    if (trimmed === "") return null;
+    const next = Number(trimmed);
+    if (!Number.isFinite(next)) return null;
+    return next;
+  }, [intervalDraft]);
+  const intervalReady =
+    parsedInterval != null &&
+    parsedInterval >= MIN_MATCH_INTERVAL_MINUTES &&
+    parsedInterval <= MAX_MATCH_INTERVAL_MINUTES;
+
   const counts = selectedGroup ? scheduledCount(selectedGroup) : null;
   const rows = useMemo(() => {
     if (!selectedGroup) return [];
@@ -135,26 +149,51 @@ export function ScheduleMatchTimesSection({
     const firstStart = new Date(
       isoFromClockMinutes(tournamentDate, parsed.minutes)
     );
-    return proposeMatchTimeFill({
+    const proposed = proposeMatchTimeFill({
       matches: dtoToInputs(selectedGroup.matches),
       firstStart,
-      intervalMinutes: interval,
+      // Placeholder until the host enters an interval; later waves are hidden.
+      intervalMinutes: intervalReady
+        ? clampMatchIntervalMinutes(parsedInterval)
+        : DEFAULT_MATCH_INTERVAL_MINUTES,
       overwrite,
     });
-  }, [selectedGroup, entry, interval, overwrite, tournamentDate]);
+    if (intervalReady) return proposed;
+    return proposed.filter((row) => row.wave === 0);
+  }, [
+    selectedGroup,
+    entry,
+    intervalReady,
+    parsedInterval,
+    overwrite,
+    tournamentDate,
+  ]);
 
-  const applyCount = fillableCount(rows);
-  const waves = useMemo(() => {
-    const byWave = new Map<number, { time: string; rows: MatchTimeFillRow[] }>();
+  const applyCount = intervalReady ? fillableCount(rows) : 0;
+  /** Preview by pool (or bracket), with match times ordered inside each. */
+  const poolSections = useMemo(() => {
+    const order: string[] = [];
+    const byPool = new Map<string, MatchTimeFillRow[]>();
     for (const row of rows) {
-      const existing = byWave.get(row.wave);
-      if (existing) existing.rows.push(row);
-      else byWave.set(row.wave, { time: row.proposedIso, rows: [row] });
+      const key = row.groupName;
+      if (!byPool.has(key)) {
+        order.push(key);
+        byPool.set(key, []);
+      }
+      byPool.get(key)!.push(row);
     }
-    return [...byWave.entries()]
-      .sort(([a], [b]) => a - b)
-      .map(([, value]) => value);
+    return order.map((name) => {
+      const poolRows = byPool.get(name) ?? [];
+      poolRows.sort(
+        (a, b) =>
+          a.wave - b.wave ||
+          a.proposedIso.localeCompare(b.proposedIso) ||
+          a.label.localeCompare(b.label)
+      );
+      return { name, rows: poolRows };
+    });
   }, [rows]);
+  const multiPoolPreview = poolSections.length > 1;
 
   // Confirm after the page refresh finishes so match cards show new times first.
   useEffect(() => {
@@ -188,12 +227,16 @@ export function ScheduleMatchTimesSection({
     }
     setClockError(null);
     if (applyCount === 0) return;
+    if (!intervalReady || parsedInterval == null) {
+      toast.error("Enter minutes between matches.");
+      return;
+    }
     setBusy(true);
     const result = await applyMatchTimeFill(
       tournamentId,
       selectedGroup.scope,
       isoFromClockMinutes(tournamentDate, parsed.minutes),
-      clampMatchIntervalMinutes(interval),
+      clampMatchIntervalMinutes(parsedInterval),
       overwrite
     );
     setBusy(false);
@@ -256,7 +299,9 @@ export function ScheduleMatchTimesSection({
       {open && selectedGroup ? (
         <div className="mt-3 space-y-3 border-t border-border/40 pt-3">
           <p className="text-xs text-muted-foreground">
-            First start and gap fill the group. Parallel courts share a time.
+            {selectedGroup.scope.type === "division-pools"
+              ? "One first start and gap for the whole division. Matching rounds across pools share a time (Pool A’s 1st and Pool B’s 1st together)."
+              : "First start and gap fill this bracket. Same-round matches share a time."}
           </p>
 
           {groups.length > 1 && (
@@ -305,20 +350,27 @@ export function ScheduleMatchTimesSection({
                 <Label htmlFor="schedule-interval">Minutes between matches</Label>
                 <Input
                   id="schedule-interval"
-                  type="number"
-                  min={MIN_MATCH_INTERVAL_MINUTES}
-                  max={MAX_MATCH_INTERVAL_MINUTES}
-                  step={5}
-                  value={interval}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={`${DEFAULT_MATCH_INTERVAL_MINUTES}`}
+                  value={intervalDraft}
                   disabled={busy}
                   onChange={(e) => {
-                    const next = Number(e.target.value);
-                    if (!Number.isFinite(next)) return;
-                    setInterval(next);
+                    const next = e.target.value;
+                    if (next !== "" && !/^\d*$/.test(next)) return;
+                    setIntervalDraft(next);
                   }}
-                  onBlur={() =>
-                    setInterval(clampMatchIntervalMinutes(interval))
-                  }
+                  onBlur={() => {
+                    if (intervalDraft.trim() === "") return;
+                    const next = Number(intervalDraft);
+                    if (!Number.isFinite(next)) {
+                      setIntervalDraft("");
+                      return;
+                    }
+                    setIntervalDraft(
+                      String(clampMatchIntervalMinutes(next))
+                    );
+                  }}
                 />
               </div>
               <div className="flex items-center justify-between gap-3 rounded-lg border bg-background/60 px-3 py-2 sm:self-end">
@@ -344,63 +396,82 @@ export function ScheduleMatchTimesSection({
             </p>
           )}
 
-          <div className="max-h-48 space-y-2 overflow-y-auto pr-1 md:max-h-56 md:columns-2 md:gap-x-6">
-            {waves.length === 0 ? (
+          <div
+            className={cn(
+              "max-h-48 space-y-3 overflow-y-auto pr-1 md:max-h-56",
+              multiPoolPreview && "md:columns-2 md:gap-x-6"
+            )}
+          >
+            {poolSections.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Enter a first start time to preview the schedule.
               </p>
             ) : (
-              waves.map((wave) => (
-                <section
-                  key={wave.time}
-                  className="mb-2 break-inside-avoid space-y-1"
-                >
-                  <h3 className="text-sm font-semibold tabular-nums">
-                    {timeLabel(wave.time)}
-                  </h3>
-                  <ul className="space-y-0.5">
-                    {wave.rows.map((row) => {
-                      const note = rowNote(row);
-                      return (
-                        <li
-                          key={row.matchId}
-                          className={
-                            row.kind === "apply"
-                              ? "text-sm"
-                              : "text-sm text-muted-foreground"
-                          }
-                        >
-                          <span className="font-medium">{row.groupName}</span>
-                          <span className="text-muted-foreground"> · </span>
-                          {row.label}
-                          {note ? (
-                            <span className="text-muted-foreground">
-                              {" "}
-                              ({note})
+              <>
+                {poolSections.map((section) => (
+                  <section
+                    key={section.name}
+                    className="mb-1 break-inside-avoid space-y-1"
+                  >
+                    {multiPoolPreview ||
+                    selectedGroup.scope.type === "division-pools" ? (
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {section.name}
+                      </h3>
+                    ) : null}
+                    <ul className="space-y-0.5">
+                      {section.rows.map((row) => {
+                        const note = rowNote(row);
+                        return (
+                          <li
+                            key={row.matchId}
+                            className={
+                              row.kind === "apply"
+                                ? "text-sm"
+                                : "text-sm text-muted-foreground"
+                            }
+                          >
+                            <span className="font-medium tabular-nums">
+                              {timeLabel(row.proposedIso)}
                             </span>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))
+                            <span className="text-muted-foreground"> · </span>
+                            {row.label}
+                            {note ? (
+                              <span className="text-muted-foreground">
+                                {" "}
+                                ({note})
+                              </span>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+                {!intervalReady ? (
+                  <p className="text-sm text-muted-foreground">
+                    Enter minutes between matches to preview later times.
+                  </p>
+                ) : null}
+              </>
             )}
           </div>
 
           <div className="flex justify-end">
             <Button
               type="button"
-              disabled={busy || applyCount === 0}
+              disabled={busy || applyCount === 0 || !intervalReady}
               onClick={() => void handleApply()}
             >
               {busy
                 ? "Updating…"
-                : applyCount === 0
-                  ? "Nothing to update"
-                  : applyCount === 1
-                    ? "Apply 1 time"
-                    : `Apply ${applyCount} times`}
+                : !intervalReady
+                  ? "Enter minutes between"
+                  : applyCount === 0
+                    ? "Nothing to update"
+                    : applyCount === 1
+                      ? "Apply 1 time"
+                      : `Apply ${applyCount} times`}
             </Button>
           </div>
         </div>
