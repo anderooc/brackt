@@ -21,13 +21,10 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { AppUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { courts, matches, poolTeams } from "@/lib/db/schema";
+import { courts, matches } from "@/lib/db/schema";
 import { assignBracketRefsForBracket } from "@/lib/tournaments/bracket-structure";
-import {
-  eligibleBracketRefIds,
-  type BracketMatchForRefs,
-} from "@/lib/tournaments/bracket-refs";
 import { assertNoCourtScheduleConflict } from "@/lib/tournaments/court-schedule";
+import { validateHostRefAssignment } from "@/lib/tournaments/match-ref-assignment";
 import { getMatchTournamentId } from "@/lib/tournaments/match-query";
 import { resolveIsTournamentOrganizer } from "@/lib/tournaments/permissions";
 import type { TournamentHostSettingsMutationResultContract } from "../contracts/tournament-host";
@@ -61,21 +58,16 @@ export async function updateTournamentHostMatchRef(
   matchId: string,
   refTeamId: string | null
 ): Promise<TournamentHostSettingsMutationResultContract> {
-  await requireTournamentMatch(slug, user, matchId);
+  const tournament = await requireTournamentMatch(slug, user, matchId);
 
   const [match] = await db
     .select({
       id: matches.id,
       poolId: matches.poolId,
       bracketId: matches.bracketId,
-      bracketRound: matches.bracketRound,
-      bracketPosition: matches.bracketPosition,
       teamAId: matches.teamAId,
       teamBId: matches.teamBId,
       status: matches.status,
-      courtId: matches.courtId,
-      scheduledTime: matches.scheduledTime,
-      winnerId: matches.winnerId,
     })
     .from(matches)
     .where(eq(matches.id, matchId))
@@ -89,67 +81,13 @@ export async function updateTournamentHostMatchRef(
     throw badRequest("Match is already completed.");
   }
 
-  if (
-    refTeamId !== null &&
-    (refTeamId === match.teamAId || refTeamId === match.teamBId)
-  ) {
-    throw badRequest("Working team can't be one of the playing teams.");
-  }
-
-  if (refTeamId !== null && match.poolId) {
-    const [member] = await db
-      .select({ teamId: poolTeams.teamId })
-      .from(poolTeams)
-      .where(
-        and(eq(poolTeams.poolId, match.poolId), eq(poolTeams.teamId, refTeamId))
-      )
-      .limit(1);
-    if (!member) {
-      throw badRequest("Working team must be in the same pool.");
-    }
-  }
-
-  if (refTeamId !== null && match.bracketId) {
-    const bracketRows = await db
-      .select({
-        id: matches.id,
-        bracketRound: matches.bracketRound,
-        bracketPosition: matches.bracketPosition,
-        teamAId: matches.teamAId,
-        teamBId: matches.teamBId,
-        winnerId: matches.winnerId,
-        status: matches.status,
-        courtId: matches.courtId,
-        scheduledTime: matches.scheduledTime,
-      })
-      .from(matches)
-      .where(eq(matches.bracketId, match.bracketId));
-
-    const allForRefs: BracketMatchForRefs[] = bracketRows
-      .filter((row) => row.bracketRound != null && row.bracketPosition != null)
-      .map((row) => ({
-        id: row.id,
-        bracketRound: row.bracketRound!,
-        bracketPosition: row.bracketPosition!,
-        teamAId: row.teamAId,
-        teamBId: row.teamBId,
-        winnerId: row.winnerId,
-        status: row.status,
-        courtId: row.courtId,
-        scheduledTime: row.scheduledTime,
-      }));
-
-    const target = allForRefs.find((row) => row.id === match.id);
-    if (!target) {
-      throw notFound("Match not found.");
-    }
-
-    const eligible = eligibleBracketRefIds(target, allForRefs);
-    if (!eligible.includes(refTeamId)) {
-      throw badRequest(
-        "Ref must be a bye team, a team from a later match on the same court, or a loser from the previous round."
-      );
-    }
+  const validationError = await validateHostRefAssignment({
+    tournamentId: tournament.id,
+    refTeamId,
+    match,
+  });
+  if (validationError) {
+    throw badRequest(`${validationError}.`);
   }
 
   await db

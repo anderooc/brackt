@@ -20,12 +20,13 @@ import { getDivisionPlayData } from "@/app/(dashboard)/tournaments/[slug]/bracke
 import type { DivisionPlayData } from "@/app/(dashboard)/tournaments/[slug]/brackets/data";
 import type { AppUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { courts, matches } from "@/lib/db/schema";
+import { courts, matches, registrations, teams } from "@/lib/db/schema";
 import { assignBracketRefsForBracket } from "@/lib/tournaments/bracket-structure";
 import {
   eligibleBracketRefIds,
   type BracketMatchForRefs,
 } from "@/lib/tournaments/bracket-refs";
+import { filterRefCandidateTeams } from "@/lib/tournaments/match-ref-assignment-shared";
 import { assertNoCourtScheduleConflict } from "@/lib/tournaments/court-schedule";
 import { loadTournamentCourtOccupancy } from "@/lib/tournaments/court-schedule";
 import { getMatchTournamentId } from "@/lib/tournaments/match-query";
@@ -44,7 +45,7 @@ import {
 import {
   scheduleGroupsFromPlayData,
 } from "@/lib/utils/schedule-times-groups";
-import { eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type {
   TournamentHostScheduleContract,
   TournamentHostScheduleFillPreviewContract,
@@ -98,7 +99,10 @@ function previewNote(
   return null;
 }
 
-function buildMatchAssignmentMeta(divisions: DivisionPlayData[]) {
+function buildMatchAssignmentMeta(
+  divisions: DivisionPlayData[],
+  registeredTeams: { id: string; name: string }[]
+) {
   const meta = new Map<
     string,
     {
@@ -109,32 +113,25 @@ function buildMatchAssignmentMeta(divisions: DivisionPlayData[]) {
     }
   >();
 
+  const registeredOptions = registeredTeams.map((team) => ({
+    id: team.id,
+    name: team.name,
+  }));
+
   for (const division of divisions) {
     for (const pool of division.pools) {
-      const poolTeamOptions = pool.teams.map((team) => ({
-        id: team.id,
-        name: team.name,
-      }));
       for (const match of pool.matches) {
         meta.set(match.id, {
           refTeamId: match.refTeamId,
           refTeamName: match.ref?.name ?? null,
           canAssignCourt: false,
-          refOptions: poolTeamOptions.filter(
-            (team) => team.id !== match.teamAId && team.id !== match.teamBId
-          ),
+          // Hosts can manually assign any accepted team when auto-reffing breaks.
+          refOptions: filterRefCandidateTeams(registeredOptions, match),
         });
       }
     }
 
     for (const bracket of division.brackets) {
-      const teamNameById = new Map<string, string>();
-      for (const match of bracket.matches) {
-        if (match.teamA) teamNameById.set(match.teamA.id, match.teamA.name);
-        if (match.teamB) teamNameById.set(match.teamB.id, match.teamB.name);
-        if (match.ref) teamNameById.set(match.ref.id, match.ref.name);
-      }
-
       const forRefs: BracketMatchForRefs[] = bracket.matches
         .filter(
           (match) => match.bracketRound != null && match.bracketPosition != null
@@ -153,17 +150,20 @@ function buildMatchAssignmentMeta(divisions: DivisionPlayData[]) {
 
       for (const match of bracket.matches) {
         const target = forRefs.find((row) => row.id === match.id);
-        const eligibleIds = target
-          ? eligibleBracketRefIds(target, forRefs)
-          : [];
+        const suggestedIds = new Set(
+          target ? eligibleBracketRefIds(target, forRefs) : []
+        );
+        const candidates = filterRefCandidateTeams(registeredOptions, match);
+        // Prefer suggested auto-ref candidates, then the rest of the field.
+        const refOptions = [
+          ...candidates.filter((team) => suggestedIds.has(team.id)),
+          ...candidates.filter((team) => !suggestedIds.has(team.id)),
+        ];
         meta.set(match.id, {
           refTeamId: match.refTeamId,
           refTeamName: match.ref?.name ?? null,
           canAssignCourt: true,
-          refOptions: eligibleIds.map((id) => ({
-            id,
-            name: teamNameById.get(id) ?? "Team",
-          })),
+          refOptions,
         });
       }
     }
@@ -176,19 +176,31 @@ async function buildScheduleContract(
   tournament: Awaited<ReturnType<typeof requireHostTournament>>,
   user: AppUser
 ): Promise<TournamentHostScheduleContract> {
-  const [divisionPlayData, courtRows, canSchedule] = await Promise.all([
-    getDivisionPlayData(tournament.id, { forOrganizer: true }),
-    db
-      .select({
-        id: courts.id,
-        name: courts.name,
-        location: courts.location,
-        directions: courts.directions,
-      })
-      .from(courts)
-      .where(eq(courts.tournamentId, tournament.id)),
-    canScheduleMatches(tournament, user),
-  ]);
+  const [divisionPlayData, courtRows, canSchedule, registeredTeams] =
+    await Promise.all([
+      getDivisionPlayData(tournament.id, { forOrganizer: true }),
+      db
+        .select({
+          id: courts.id,
+          name: courts.name,
+          location: courts.location,
+          directions: courts.directions,
+        })
+        .from(courts)
+        .where(eq(courts.tournamentId, tournament.id)),
+      canScheduleMatches(tournament, user),
+      db
+        .select({ id: teams.id, name: teams.name })
+        .from(registrations)
+        .innerJoin(teams, eq(registrations.teamId, teams.id))
+        .where(
+          and(
+            eq(registrations.tournamentId, tournament.id),
+            inArray(registrations.status, ["confirmed", "checked_in"])
+          )
+        )
+        .orderBy(asc(teams.name)),
+    ]);
 
   const groups = scheduleGroupsFromPlayData(divisionPlayData, "all");
   const matchIds = groups.flatMap((group) =>
@@ -203,7 +215,10 @@ async function buildScheduleContract(
           .where(inArray(matches.id, matchIds));
   const slugById = new Map(slugRows.map((row) => [row.id, row.slug]));
   const courtById = new Map(courtRows.map((row) => [row.id, row]));
-  const assignmentMeta = buildMatchAssignmentMeta(divisionPlayData);
+  const assignmentMeta = buildMatchAssignmentMeta(
+    divisionPlayData,
+    registeredTeams
+  );
 
   return {
     date: tournament.date,

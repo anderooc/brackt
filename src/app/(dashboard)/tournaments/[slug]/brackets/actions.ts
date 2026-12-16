@@ -48,11 +48,8 @@ import {
   tournamentCombinedBracketsRegenerateState,
   tryFillBracketFromDivisionSeeds,
 } from "@/lib/tournaments/bracket-structure";
-import {
-  eligibleBracketRefIds,
-  type BracketMatchForRefs,
-} from "@/lib/tournaments/bracket-refs";
 import { validateBracketTierSettings } from "@/lib/tournaments/bracket-tiers";
+import { validateHostRefAssignment } from "@/lib/tournaments/match-ref-assignment";
 
 async function assertCanAssignTeamsToPools(
   tournamentId: string,
@@ -200,14 +197,9 @@ export async function updateMatchRef(
       id: matches.id,
       poolId: matches.poolId,
       bracketId: matches.bracketId,
-      bracketRound: matches.bracketRound,
-      bracketPosition: matches.bracketPosition,
       teamAId: matches.teamAId,
       teamBId: matches.teamBId,
       status: matches.status,
-      courtId: matches.courtId,
-      scheduledTime: matches.scheduledTime,
-      winnerId: matches.winnerId,
     })
     .from(matches)
     .where(eq(matches.id, matchId))
@@ -221,68 +213,13 @@ export async function updateMatchRef(
     return { error: "Match is already completed" };
   }
 
-  if (
-    refTeamId !== null &&
-    (refTeamId === match.teamAId || refTeamId === match.teamBId)
-  ) {
-    return { error: "Working team can't be one of the playing teams" };
-  }
-
-  if (refTeamId !== null && match.poolId) {
-    const [member] = await db
-      .select({ teamId: poolTeams.teamId })
-      .from(poolTeams)
-      .where(
-        and(eq(poolTeams.poolId, match.poolId), eq(poolTeams.teamId, refTeamId))
-      )
-      .limit(1);
-    if (!member) {
-      return { error: "Working team must be in the same pool" };
-    }
-  }
-
-  if (refTeamId !== null && match.bracketId) {
-    const bracketRows = await db
-      .select({
-        id: matches.id,
-        bracketRound: matches.bracketRound,
-        bracketPosition: matches.bracketPosition,
-        teamAId: matches.teamAId,
-        teamBId: matches.teamBId,
-        winnerId: matches.winnerId,
-        status: matches.status,
-        courtId: matches.courtId,
-        scheduledTime: matches.scheduledTime,
-      })
-      .from(matches)
-      .where(eq(matches.bracketId, match.bracketId));
-
-    const allForRefs: BracketMatchForRefs[] = bracketRows
-      .filter((m) => m.bracketRound != null && m.bracketPosition != null)
-      .map((m) => ({
-        id: m.id,
-        bracketRound: m.bracketRound!,
-        bracketPosition: m.bracketPosition!,
-        teamAId: m.teamAId,
-        teamBId: m.teamBId,
-        winnerId: m.winnerId,
-        status: m.status,
-        courtId: m.courtId,
-        scheduledTime: m.scheduledTime,
-      }));
-
-    const target = allForRefs.find((m) => m.id === match.id);
-    if (!target) {
-      return { error: "Match not found" };
-    }
-
-    const eligible = eligibleBracketRefIds(target, allForRefs);
-    if (!eligible.includes(refTeamId)) {
-      return {
-        error:
-          "Ref must be a bye team, a team from a later match on the same court, or a loser from the previous round",
-      };
-    }
+  const validationError = await validateHostRefAssignment({
+    tournamentId,
+    refTeamId,
+    match,
+  });
+  if (validationError) {
+    return { error: validationError };
   }
 
   await db

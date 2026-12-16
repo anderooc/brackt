@@ -18,9 +18,9 @@
 
 import { LayoutGrid, Users } from "lucide-react";
 import type { InferSelectModel } from "drizzle-orm";
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { divisions, registrations, tournaments } from "@/lib/db/schema";
+import { divisions, registrations, teams, tournaments } from "@/lib/db/schema";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -54,7 +54,7 @@ export async function TournamentPoolPlayPanel({
 }) {
   const isOrganizer = await resolveIsTournamentOrganizer(tournament, user);
 
-  const [divisionPlayData, pendingCountRow, tournamentDivisions] =
+  const [divisionPlayData, pendingCountRow, tournamentDivisions, registeredTeams] =
     await Promise.all([
       getDivisionPlayData(tournament.id, { forOrganizer: isOrganizer }),
       db
@@ -75,6 +75,23 @@ export async function TournamentPoolPlayPanel({
             .from(divisions)
             .where(eq(divisions.tournamentId, tournament.id))
             .orderBy(asc(divisions.createdAt), asc(divisions.id))
+        : Promise.resolve([]),
+      isOrganizer
+        ? db
+            .select({
+              id: teams.id,
+              name: teams.name,
+              university: teams.university,
+            })
+            .from(registrations)
+            .innerJoin(teams, eq(registrations.teamId, teams.id))
+            .where(
+              and(
+                eq(registrations.tournamentId, tournament.id),
+                inArray(registrations.status, ["confirmed", "checked_in"])
+              )
+            )
+            .orderBy(asc(teams.name))
         : Promise.resolve([]),
     ]);
 
@@ -155,6 +172,7 @@ export async function TournamentPoolPlayPanel({
             warmupHittingSeconds={tournament.warmupHittingSeconds}
             warmupServingSeconds={tournament.warmupServingSeconds}
             poolTiebreakCriteria={tournament.poolTiebreakCriteria}
+            poolSettingsSavedAt={tournament.poolSettingsSavedAt}
           />
           {scheduleGroups.length > 0 && (
             <ScheduleMatchTimesSection
@@ -253,6 +271,7 @@ export async function TournamentPoolPlayPanel({
                           pool={pool}
                           canEditRefs={isOrganizer}
                           canEditSchedule={isOrganizer}
+                          registeredTeams={registeredTeams}
                           tiebreakCriteria={tournament.poolTiebreakCriteria}
                         />
                       ) : isOrganizer && div.format === "pool_to_bracket" ? (

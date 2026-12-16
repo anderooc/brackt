@@ -29,7 +29,9 @@ import { MatchStartTimeEditor } from "../matches/match-start-time-editor";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -43,6 +45,7 @@ import {
 } from "@/components/ui/table";
 import { calculatePoolStandings } from "@/lib/utils/pool";
 import { ViewportSplit } from "@/components/layout/viewport-split";
+import { filterRefCandidateTeams } from "@/lib/tournaments/match-ref-assignment-shared";
 import { cn } from "@/lib/utils";
 import { updateMatchRef } from "./actions";
 
@@ -89,6 +92,7 @@ export function PoolView({
   pool,
   canEditRefs,
   canEditSchedule = false,
+  registeredTeams = [],
   tiebreakCriteria,
 }: {
   tournamentId: string;
@@ -97,6 +101,8 @@ export function PoolView({
   pool: Pool;
   canEditRefs: boolean;
   canEditSchedule?: boolean;
+  /** Accepted tournament teams for manual ref override when auto-reffing breaks. */
+  registeredTeams?: { id: string; name: string; university: string }[];
   tiebreakCriteria: Array<
     "match_record" | "set_record" | "point_diff" | "head_to_head"
   >;
@@ -118,39 +124,8 @@ export function PoolView({
     return match.refTeamId ?? null;
   }
 
-  function wouldRefCountsBeInvalid(next: {
-    matchId: string;
-    refTeamId: string | null;
-  }): { invalid: boolean; max: number; min: number } {
-    const counts = new Map<string, number>(pool.teams.map((t) => [t.id, 0]));
-    for (const m of pool.matches) {
-      const refId =
-        m.id === next.matchId ? next.refTeamId : effectiveRefTeamId(m);
-      if (!refId) continue;
-      counts.set(refId, (counts.get(refId) ?? 0) + 1);
-    }
-    const values = [...counts.values()];
-    const max = Math.max(...values);
-    const min = Math.min(...values);
-    return { invalid: max - min > 1, max, min };
-  }
-
   async function handleRefChange(matchId: string, value: string) {
     const refTeamId = value === REF_NONE_VALUE ? null : value;
-
-    // Block saves that would make ref distribution too imbalanced.
-    const check = wouldRefCountsBeInvalid({ matchId, refTeamId });
-    if (check.invalid) {
-      setRefErrorByMatchId((current) => {
-        const next = new Map(current);
-        next.set(
-          matchId,
-          `Ref assignments would be unbalanced (${check.max} vs ${check.min}). Keep teams within 1 ref of each other.`
-        );
-        return next;
-      });
-      return;
-    }
 
     setRefErrorByMatchId((current) => {
       if (!current.has(matchId)) return current;
@@ -161,14 +136,21 @@ export function PoolView({
 
     setPendingMatchId(matchId);
     const result = await updateMatchRef(tournamentId, matchId, refTeamId);
-    if (result.success) {
-      // Update immediately so the user sees the new ref before the blocker clears.
+    if ("error" in result && result.error) {
+      setRefErrorByMatchId((current) => {
+        const next = new Map(current);
+        next.set(matchId, result.error);
+        return next;
+      });
+      setPendingMatchId(null);
+      return;
+    }
+    if ("success" in result && result.success) {
       setOptimisticRefByMatchId((current) => {
         const next = new Map(current);
         next.set(matchId, refTeamId);
         return next;
       });
-      // Let React paint at least one frame with the new label.
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       startTransition(() => {
         router.refresh();
@@ -191,8 +173,22 @@ export function PoolView({
 
   const teamNameMap = new Map(pool.teams.map((t) => [t.id, t.name]));
   const teamLabelMap = new Map(
-    pool.teams.map((t) => [t.id, `${t.name} (${t.university})`])
+    [
+      ...pool.teams.map((t) => [t.id, `${t.name} (${t.university})`] as const),
+      ...registeredTeams.map(
+        (t) => [t.id, `${t.name} (${t.university})`] as const
+      ),
+    ]
   );
+  const poolTeamIds = new Set(pool.teams.map((t) => t.id));
+  const allRefTeams =
+    registeredTeams.length > 0
+      ? registeredTeams
+      : pool.teams.map((t) => ({
+          id: t.id,
+          name: t.name,
+          university: t.university,
+        }));
 
   return (
     <Card className="min-w-0 overflow-hidden">
@@ -269,11 +265,11 @@ export function PoolView({
         <div className="space-y-2">
           <h4 className="text-sm font-medium">Matches</h4>
           {pool.matches.map((match) => {
-            const eligibleRefs = pool.teams.filter(
-              (t) => t.id !== match.teamAId && t.id !== match.teamBId
-            );
+            const candidates = filterRefCandidateTeams(allRefTeams, match);
+            const suggestedRefs = candidates.filter((t) => poolTeamIds.has(t.id));
+            const otherRefs = candidates.filter((t) => !poolTeamIds.has(t.id));
             const showRefControl =
-              canEditRefs && match.status !== "completed" && eligibleRefs.length > 0;
+              canEditRefs && match.status !== "completed" && candidates.length > 0;
             const refTeamId = effectiveRefTeamId(match);
             const selectedRefLabel = refTeamId
               ? (teamLabelMap.get(refTeamId) ?? "Unassigned")
@@ -375,11 +371,26 @@ export function PoolView({
                           <SelectItem value={REF_NONE_VALUE}>
                             Unassigned
                           </SelectItem>
-                          {eligibleRefs.map((t) => (
-                            <SelectItem key={t.id} value={t.id}>
-                              {t.name} ({t.university})
-                            </SelectItem>
-                          ))}
+                          {suggestedRefs.length > 0 ? (
+                            <SelectGroup>
+                              <SelectLabel>This pool</SelectLabel>
+                              {suggestedRefs.map((t) => (
+                                <SelectItem key={t.id} value={t.id}>
+                                  {t.name} ({t.university})
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          ) : null}
+                          {otherRefs.length > 0 ? (
+                            <SelectGroup>
+                              <SelectLabel>Other teams</SelectLabel>
+                              {otherRefs.map((t) => (
+                                <SelectItem key={t.id} value={t.id}>
+                                  {t.name} ({t.university})
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          ) : null}
                         </SelectContent>
                       </Select>
                     </div>

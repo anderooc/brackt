@@ -17,7 +17,7 @@
  */
 
 import type { InferSelectModel } from "drizzle-orm";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { courts, registrations, teams, tournaments } from "@/lib/db/schema";
 import {
@@ -53,7 +53,12 @@ export async function TournamentMatchesPanel({
           .select({ id: teams.id, name: teams.name })
           .from(registrations)
           .innerJoin(teams, eq(registrations.teamId, teams.id))
-          .where(eq(registrations.tournamentId, tournament.id))
+          .where(
+            and(
+              eq(registrations.tournamentId, tournament.id),
+              inArray(registrations.status, ["confirmed", "checked_in"])
+            )
+          )
           .orderBy(asc(teams.name))
       : Promise.resolve([]),
   ]);

@@ -21,12 +21,12 @@ import "server-only";
 import { and, eq, gte, inArray, isNotNull, ne } from "drizzle-orm";
 import type { AppUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { courts, matches, poolTeams } from "@/lib/db/schema";
+import { courts, matches } from "@/lib/db/schema";
 import { assignBracketRefsForBracket } from "@/lib/tournaments/bracket-structure";
 import {
-  eligibleBracketRefIds,
-  type BracketMatchForRefs,
-} from "@/lib/tournaments/bracket-refs";
+  isRegisteredTournamentTeam,
+  refTeamConflictsWithMatch,
+} from "@/lib/tournaments/match-ref-assignment";
 import { loadTournamentCourtOccupancy } from "@/lib/tournaments/court-schedule";
 import { resolveCourtScheduleApplies } from "@/lib/utils/court-schedule-conflict";
 import { isTournamentArchived } from "@/lib/tournament-status";
@@ -319,94 +319,23 @@ export async function bulkReassignRefsInternal(
     };
   }
 
-  const bracketIds = [
-    ...new Set(targetMatches.map((m) => m.bracketId).filter((v): v is string => Boolean(v))),
-  ];
-  const bracketMatchesByBracket = new Map<string, BracketMatchForRefs[]>();
-  for (const bId of bracketIds) {
-    const rows = await db
-      .select({
-        id: matches.id,
-        bracketRound: matches.bracketRound,
-        bracketPosition: matches.bracketPosition,
-        teamAId: matches.teamAId,
-        teamBId: matches.teamBId,
-        winnerId: matches.winnerId,
-        status: matches.status,
-        courtId: matches.courtId,
-        scheduledTime: matches.scheduledTime,
-      })
-      .from(matches)
-      .where(eq(matches.bracketId, bId));
-
-    bracketMatchesByBracket.set(
-      bId,
-      rows
-        .filter((r) => r.bracketRound != null && r.bracketPosition != null)
-        .map((r) => ({
-          id: r.id,
-          bracketRound: r.bracketRound!,
-          bracketPosition: r.bracketPosition!,
-          teamAId: r.teamAId,
-          teamBId: r.teamBId,
-          winnerId: r.winnerId,
-          status: r.status,
-          courtId: r.courtId,
-          scheduledTime: r.scheduledTime,
-        }))
-    );
-  }
-
-  const poolIds = [
-    ...new Set(targetMatches.map((m) => m.poolId).filter((v): v is string => Boolean(v))),
-  ];
-  const poolTeamIdsByPool = new Map<string, Set<string>>();
-  if (poolIds.length > 0) {
-    const members = await db
-      .select({ poolId: poolTeams.poolId, teamId: poolTeams.teamId })
-      .from(poolTeams)
-      .where(inArray(poolTeams.poolId, poolIds));
-    for (const m of members) {
-      let set = poolTeamIdsByPool.get(m.poolId);
-      if (!set) {
-        set = new Set();
-        poolTeamIdsByPool.set(m.poolId, set);
-      }
-      set.add(m.teamId);
-    }
+  const registered = await isRegisteredTournamentTeam(tournamentId, refTeamId);
+  if (!registered) {
+    return {
+      updatedCount: 0,
+      skippedCount: targetMatches.length,
+      message: "Working team must be registered for this tournament.",
+    };
   }
 
   const validMatchIds: string[] = [];
   let skipped = 0;
 
   for (const match of targetMatches) {
-    if (refTeamId === match.teamAId || refTeamId === match.teamBId) {
+    if (refTeamConflictsWithMatch(refTeamId, match)) {
       skipped++;
       continue;
     }
-
-    if (match.poolId) {
-      const teamsInPool = poolTeamIdsByPool.get(match.poolId);
-      if (!teamsInPool || !teamsInPool.has(refTeamId)) {
-        skipped++;
-        continue;
-      }
-    }
-
-    if (match.bracketId) {
-      const allInBracket = bracketMatchesByBracket.get(match.bracketId) ?? [];
-      const target = allInBracket.find((r) => r.id === match.id);
-      if (!target) {
-        skipped++;
-        continue;
-      }
-      const eligible = eligibleBracketRefIds(target, allInBracket);
-      if (!eligible.includes(refTeamId)) {
-        skipped++;
-        continue;
-      }
-    }
-
     validMatchIds.push(match.id);
   }
 
@@ -419,7 +348,7 @@ export async function bulkReassignRefsInternal(
 
   const message =
     skipped > 0
-      ? `Assigned ref team for ${validMatchIds.length} match(es). ${skipped} match(es) skipped (team not eligible or playing).`
+      ? `Assigned ref team for ${validMatchIds.length} match(es). ${skipped} match(es) skipped (team is playing).`
       : `Assigned ref team for ${validMatchIds.length} match(es).`;
 
   return {

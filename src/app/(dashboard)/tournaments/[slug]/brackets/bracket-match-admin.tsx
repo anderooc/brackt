@@ -26,7 +26,9 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -36,6 +38,7 @@ import {
   eligibleBracketRefIds,
   type BracketMatchForRefs,
 } from "@/lib/tournaments/bracket-refs";
+import { filterRefCandidateTeams } from "@/lib/tournaments/match-ref-assignment-shared";
 import { isBracketRoundOneByeMatch } from "@/lib/utils/bracket";
 import { updateBracketMatchCourt, updateMatchRef } from "./actions";
 
@@ -329,9 +332,17 @@ function BracketMatchTile({
   onCourtChange: (matchId: string, value: string) => void;
 }) {
   const target = forRefs.find((m) => m.id === match.id);
-  const eligibleRefIds = target ? eligibleBracketRefIds(target, forRefs) : [];
+  const suggestedRefIds = new Set(
+    target ? eligibleBracketRefIds(target, forRefs) : []
+  );
+  const candidates = filterRefCandidateTeams(
+    [...labelById.entries()].map(([id, label]) => ({ id, label })),
+    match
+  );
+  const suggestedRefs = candidates.filter((t) => suggestedRefIds.has(t.id));
+  const otherRefs = candidates.filter((t) => !suggestedRefIds.has(t.id));
   const showRefControl =
-    match.status !== "completed" && eligibleRefIds.length > 0;
+    match.status !== "completed" && candidates.length > 0;
   const live = match.status === "in_progress";
   const complete = match.status === "completed";
   const aWon = complete && match.winnerId === match.teamAId;
@@ -478,11 +489,26 @@ function BracketMatchTile({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={REF_NONE_VALUE}>Unassigned</SelectItem>
-                {eligibleRefIds.map((id) => (
-                  <SelectItem key={id} value={id}>
-                    {labelById.get(id) ?? "Team"}
-                  </SelectItem>
-                ))}
+                {suggestedRefs.length > 0 ? (
+                  <SelectGroup>
+                    <SelectLabel>Suggested</SelectLabel>
+                    {suggestedRefs.map((team) => (
+                      <SelectItem key={team.id} value={team.id}>
+                        {team.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ) : null}
+                {otherRefs.length > 0 ? (
+                  <SelectGroup>
+                    <SelectLabel>Other teams</SelectLabel>
+                    {otherRefs.map((team) => (
+                      <SelectItem key={team.id} value={team.id}>
+                        {team.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ) : null}
               </SelectContent>
             </Select>
           </label>
@@ -490,11 +516,6 @@ function BracketMatchTile({
           <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
             <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span className="truncate">Ref: {match.ref.name}</span>
-          </p>
-        ) : match.status !== "completed" ? (
-          <p className="flex items-center gap-1.5 text-sm italic text-muted-foreground">
-            <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            Ref pending
           </p>
         ) : null}
 
