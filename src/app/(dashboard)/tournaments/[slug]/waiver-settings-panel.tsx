@@ -204,84 +204,22 @@ export function TournamentWaiverSettingsPanel({
 
         {canEdit ? (
           <div className="space-y-4 border-t pt-4">
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 gap-y-3">
               <Checkbox
                 id="waiver-enabled"
+                className="mt-0.5"
                 checked={draft.enabled}
                 onCheckedChange={(checked) =>
                   setDraft((prev) => ({ ...prev, enabled: checked === true }))
                 }
               />
-              <Label htmlFor="waiver-enabled">Require waiver for registered teams</Label>
-            </div>
+              <Label htmlFor="waiver-enabled" className="leading-5">
+                Require waiver for registered teams
+              </Label>
 
-            <div className="space-y-3 pl-1">
-              <p className="text-sm font-medium">Allowed completion methods</p>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="waiver-download"
-                  checked={draft.allowDownloadPrint}
-                  onCheckedChange={(checked) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      allowDownloadPrint: checked === true,
-                    }))
-                  }
-                />
-                <Label htmlFor="waiver-download">
-                  Download and print (captain attests per player)
-                </Label>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="waiver-third-party"
-                    checked={draft.allowThirdParty}
-                    onCheckedChange={(checked) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        allowThirdParty: checked === true,
-                      }))
-                    }
-                  />
-                  <Label htmlFor="waiver-third-party">
-                    Third-party signing link (captain attests per player)
-                  </Label>
-                </div>
-                {draft.allowThirdParty ? (
-                  <Input
-                    value={draft.thirdPartyUrl ?? ""}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        thirdPartyUrl: e.target.value,
-                      }))
-                    }
-                    placeholder="https://…"
-                    className="max-w-lg"
-                  />
-                ) : null}
-              </div>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="waiver-digital"
-                  checked={draft.allowDigitalAck}
-                  onCheckedChange={(checked) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      allowDigitalAck: checked === true,
-                    }))
-                  }
-                />
-                <Label htmlFor="waiver-digital">
-                  Digital acknowledgment in brackt (each player signs)
-                </Label>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
               <Checkbox
                 id="waiver-check-in"
+                className="mt-0.5"
                 checked={draft.requiredBeforeCheckIn}
                 onCheckedChange={(checked) =>
                   setDraft((prev) => ({
@@ -290,9 +228,74 @@ export function TournamentWaiverSettingsPanel({
                   }))
                 }
               />
-              <Label htmlFor="waiver-check-in">
+              <Label htmlFor="waiver-check-in" className="leading-5">
                 Block check-in until every roster player is complete
               </Label>
+            </div>
+
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Allowed completion methods</p>
+              <div className="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 gap-y-3">
+                <Checkbox
+                  id="waiver-download"
+                  className="mt-0.5"
+                  checked={draft.allowDownloadPrint}
+                  onCheckedChange={(checked) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      allowDownloadPrint: checked === true,
+                    }))
+                  }
+                />
+                <Label htmlFor="waiver-download" className="leading-5">
+                  Download and print (captain attests per player)
+                </Label>
+
+                <Checkbox
+                  id="waiver-third-party"
+                  className="mt-0.5"
+                  checked={draft.allowThirdParty}
+                  onCheckedChange={(checked) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      allowThirdParty: checked === true,
+                    }))
+                  }
+                />
+                <div className="space-y-2">
+                  <Label htmlFor="waiver-third-party" className="leading-5">
+                    Third-party signing link (captain attests per player)
+                  </Label>
+                  {draft.allowThirdParty ? (
+                    <Input
+                      value={draft.thirdPartyUrl ?? ""}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          thirdPartyUrl: e.target.value,
+                        }))
+                      }
+                      placeholder="https://…"
+                      className="max-w-lg"
+                    />
+                  ) : null}
+                </div>
+
+                <Checkbox
+                  id="waiver-digital"
+                  className="mt-0.5"
+                  checked={draft.allowDigitalAck}
+                  onCheckedChange={(checked) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      allowDigitalAck: checked === true,
+                    }))
+                  }
+                />
+                <Label htmlFor="waiver-digital" className="leading-5">
+                  Digital acknowledgment in brackt (each player signs)
+                </Label>
+              </div>
             </div>
 
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
