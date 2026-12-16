@@ -16,11 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import {
-  createContext,
-  useContext,
-  type ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 import {
   Document,
   Page,
@@ -59,15 +55,12 @@ import {
 
 type PacketStyles = ReturnType<typeof buildPacketStyles>;
 
-const ThemeCtx = createContext<{
-  theme: PacketTheme;
-  S: PacketStyles;
-} | null>(null);
+/** Set for the duration of a packet document render (server / react-pdf). */
+let activePacket: { theme: PacketTheme; S: PacketStyles } | null = null;
 
-function usePacketTheme() {
-  const ctx = useContext(ThemeCtx);
-  if (!ctx) throw new Error("Packet theme missing");
-  return ctx;
+function packetTheme() {
+  if (!activePacket) throw new Error("Packet theme missing");
+  return activePacket;
 }
 
 function buildPacketStyles(theme: PacketTheme) {
@@ -415,7 +408,7 @@ function CourtMark({
   size?: number;
   onDark?: boolean;
 }) {
-  const { theme } = usePacketTheme();
+  const { theme } = packetTheme();
   const colors = {
     court: onDark ? WHITE : theme.brand === COURT ? COURT : theme.brand,
     net: NET,
@@ -445,7 +438,7 @@ function Section({
   children: ReactNode;
   keepTogether?: boolean;
 }) {
-  const { theme, S } = usePacketTheme();
+  const { theme, S } = packetTheme();
   const index = nextSectionIndex();
   return (
     <View style={S.section} wrap={!keepTogether} minPresenceAhead={48}>
@@ -462,7 +455,7 @@ function Section({
 }
 
 function RuleCard({ label, value }: { label: string; value: string }) {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   return (
     <View style={S.ruleCard}>
       <Text style={S.ruleLabel}>{label}</Text>
@@ -472,7 +465,7 @@ function RuleCard({ label, value }: { label: string; value: string }) {
 }
 
 function LocationSection({ data }: { data: PacketData }) {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   return (
     <View style={S.locationBlock} wrap={false}>
       <Text style={S.locationLabel}>Venue</Text>
@@ -485,7 +478,7 @@ function LocationSection({ data }: { data: PacketData }) {
 }
 
 function RegisteredTeams({ teams }: { teams: PacketData["registeredTeams"] }) {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   const midpoint = Math.ceil(teams.length / 2);
   const columns = [teams.slice(0, midpoint), teams.slice(midpoint)];
 
@@ -511,7 +504,7 @@ function RegisteredTeams({ teams }: { teams: PacketData["registeredTeams"] }) {
 }
 
 function SeedingTableHeader() {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   return (
     <View style={S.tableHeader}>
       <Text style={S.colSeed}>Seed</Text>
@@ -521,7 +514,7 @@ function SeedingTableHeader() {
 }
 
 function PoolSeedingsSection({ data }: { data: PacketData }) {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   if (data.poolSeedings.length === 0) return null;
 
   return (
@@ -602,7 +595,7 @@ function PoolScheduleTable({
   rows: PacketPoolScheduleRow[];
   timeZone: string;
 }) {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   const groups = attachGlobalRowIndices(
     groupPoolScheduleByTime(rows, timeZone)
   );
@@ -662,7 +655,7 @@ function BracketScheduleTable({
   rows: PacketBracketScheduleRow[];
   timeZone: string;
 }) {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   return (
     <View style={S.table} wrap={false}>
       <View style={S.tableHeader}>
@@ -698,7 +691,7 @@ function BracketScheduleTable({
 }
 
 function ScheduleSection({ data }: { data: PacketData }) {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   const hasPool = data.poolSchedule.length > 0;
   const hasBracket = data.bracketSchedule.length > 0;
 
@@ -745,7 +738,7 @@ function ScheduleSection({ data }: { data: PacketData }) {
 }
 
 function CourtsSection({ data }: { data: PacketData }) {
-  const { S } = usePacketTheme();
+  const { S } = packetTheme();
   const hasDetails = data.courts.some(
     (c) => Boolean(c.location) || Boolean(c.directions)
   );
@@ -808,7 +801,7 @@ function CourtsSection({ data }: { data: PacketData }) {
 }
 
 function PacketHeader({ data }: { data: PacketData }) {
-  const { theme, S } = usePacketTheme();
+  const { theme, S } = packetTheme();
   const onDark = theme.headerMode === "band";
 
   return (
@@ -847,10 +840,11 @@ export function TournamentPacketDocument({ data }: { data: PacketData }) {
       : ""
   }`;
 
+  activePacket = { theme, S };
+
   return (
-    <ThemeCtx.Provider value={{ theme, S }}>
-      <Document title={`${data.name} — Tournament Packet`} author="brackt">
-        <Page size="LETTER" style={S.page} wrap>
+    <Document title={`${data.name} — Tournament Packet`} author="brackt">
+      <Page size="LETTER" style={S.page} wrap>
           <View
             fixed
             render={({ pageNumber }) =>
@@ -971,6 +965,5 @@ export function TournamentPacketDocument({ data }: { data: PacketData }) {
           templateId={theme.id}
         />
       </Document>
-    </ThemeCtx.Provider>
   );
 }
