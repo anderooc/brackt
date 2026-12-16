@@ -390,7 +390,11 @@ export function parseRosterInput(
     if (mapping.role !== undefined && fields[mapping.role]) {
       const rawRole = fields[mapping.role].trim().toLowerCase();
       if (isTeam) {
-        if (rawRole === "captain" || rawRole === "co-captain" || rawRole === "capt") {
+        if (
+          rawRole === "captain" ||
+          rawRole === "co-captain" ||
+          rawRole === "capt"
+        ) {
           role = "captain";
         } else {
           role = "player";
@@ -431,6 +435,22 @@ export function parseRosterInput(
       errors,
       warnings,
     });
+  }
+
+  // Teams allow only one captain — keep the first, demote the rest.
+  if (isTeam) {
+    let captainAssigned = false;
+    for (const row of rows) {
+      if (row.role !== "captain") continue;
+      if (!captainAssigned) {
+        captainAssigned = true;
+        continue;
+      }
+      row.role = "player";
+      row.warnings.push(
+        "Only one captain per team; this row was set to player."
+      );
+    }
   }
 
   const validRows = rows.filter((r) => r.valid).length;

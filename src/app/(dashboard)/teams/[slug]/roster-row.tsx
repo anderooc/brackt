@@ -79,7 +79,7 @@ export function RosterRow({
         toast.error(result.error);
         return;
       }
-      toast.success(`${member.fullName} is now a captain.`);
+      toast.success(`${member.fullName} is now the captain.`);
       router.refresh();
     } finally {
       setPromoting(false);

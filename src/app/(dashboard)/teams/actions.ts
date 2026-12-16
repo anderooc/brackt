@@ -398,7 +398,7 @@ export async function removeTeamMember(teamId: string, memberId: string) {
   return { success: true };
 }
 
-/** Promote a player to captain (co-captain). Does not demote existing captains. */
+/** Transfer captaincy to a player. Each team has exactly one captain. */
 export async function promoteTeamMemberToCaptain(
   teamId: string,
   memberId: string
@@ -430,7 +430,7 @@ export async function promoteTeamMemberToCaptain(
   }
 
   if (!canManage) {
-    return { error: "Only captains or school officers can promote captains" };
+    return { error: "Only captains or school officers can change the captain" };
   }
 
   const [target] = await db
@@ -444,26 +444,35 @@ export async function promoteTeamMemberToCaptain(
     .limit(1);
   if (!target) return { error: "Member not found" };
   if (target.role === "captain") {
-    return { error: "That player is already a captain" };
+    return { error: "That player is already the captain" };
   }
 
-  await db
-    .update(teamMembers)
-    .set({ role: "captain" })
-    .where(eq(teamMembers.id, target.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(teamMembers)
+      .set({ role: "player" })
+      .where(
+        and(eq(teamMembers.teamId, teamId), eq(teamMembers.role, "captain"))
+      );
 
-  // Keep the app-level user role in sync when promoting a plain player account.
-  const [targetUser] = await db
-    .select({ role: users.role })
-    .from(users)
-    .where(eq(users.id, target.userId))
-    .limit(1);
-  if (targetUser?.role === "player") {
-    await db
-      .update(users)
+    await tx
+      .update(teamMembers)
       .set({ role: "captain" })
-      .where(eq(users.id, target.userId));
-  }
+      .where(eq(teamMembers.id, target.id));
+
+    // Keep the app-level user role in sync when promoting a plain player account.
+    const [targetUser] = await tx
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, target.userId))
+      .limit(1);
+    if (targetUser?.role === "player") {
+      await tx
+        .update(users)
+        .set({ role: "captain" })
+        .where(eq(users.id, target.userId));
+    }
+  });
 
   revalidatePath(`/teams/${team.slug}`);
   revalidatePath("/teams");

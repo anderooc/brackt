@@ -487,6 +487,7 @@ export async function bulkImportTeamRosterInternal(
     .select({
       userId: teamMembers.userId,
       jerseyNumber: teamMembers.jerseyNumber,
+      role: teamMembers.role,
     })
     .from(teamMembers)
     .where(eq(teamMembers.teamId, teamId));
@@ -497,6 +498,7 @@ export async function bulkImportTeamRosterInternal(
       .map((m) => m.jerseyNumber)
       .filter((n): n is number => n !== null)
   );
+  let teamHasCaptain = currentTeamMembers.some((m) => m.role === "captain");
 
   // Load school members if team belongs to a school
   const schoolMemberUserIds = new Set<string>();
@@ -634,7 +636,12 @@ export async function bulkImportTeamRosterInternal(
       jerseyToAssign = null;
     }
 
-    const memberRole = row.role === "captain" ? "captain" : "player";
+    let memberRole: "captain" | "player" =
+      row.role === "captain" ? "captain" : "player";
+    // Each team has exactly one captain; keep existing or first imported captain.
+    if (memberRole === "captain" && teamHasCaptain) {
+      memberRole = "player";
+    }
 
     try {
       await db.insert(teamMembers).values({
@@ -645,6 +652,9 @@ export async function bulkImportTeamRosterInternal(
       });
 
       teamMemberUserIds.add(targetUser.id);
+      if (memberRole === "captain") {
+        teamHasCaptain = true;
+      }
       if (jerseyToAssign !== null) {
         occupiedTeamJerseys.add(jerseyToAssign);
       }

@@ -414,6 +414,9 @@ export const teamMembers = pgTable(
     uniqueIndex("team_members_team_jersey_unique")
       .on(t.teamId, t.jerseyNumber)
       .where(sql`${t.jerseyNumber} IS NOT NULL`),
+    uniqueIndex("team_members_one_captain_per_team")
+      .on(t.teamId)
+      .where(sql`${t.role} = 'captain'`),
     check(
       "team_members_jersey_number_range",
       sql`${t.jerseyNumber} IS NULL OR (${t.jerseyNumber} >= 0 AND ${t.jerseyNumber} <= 99)`
