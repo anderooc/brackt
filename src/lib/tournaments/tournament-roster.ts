@@ -24,44 +24,32 @@ import {
   teamMembers,
   teams,
   tournamentRosterMembers,
+  tournamentStaff,
   tournaments,
   users,
 } from "@/lib/db/schema";
+import { teamRosterOrderBy } from "@/lib/roster/sort-roster";
 import { isTournamentArchived } from "@/lib/tournament-status";
 import {
   OperationConflictError,
   OperationValidationError,
 } from "@/lib/tournaments/competition-operation-rules";
+export {
+  MIN_CONFIRMED_TOURNAMENT_ROSTER_SIZE,
+  type ClubMemberForEventRoster,
+  type SchoolMemberForEventRoster,
+  type TournamentRosterMember,
+} from "@/lib/tournaments/tournament-roster-shared";
+import {
+  MIN_CONFIRMED_TOURNAMENT_ROSTER_SIZE,
+  type ClubMemberForEventRoster,
+  type SchoolMemberForEventRoster,
+  type TournamentRosterMember,
+} from "@/lib/tournaments/tournament-roster-shared";
 
 type DbClient = typeof db;
 type TournamentRow = typeof tournaments.$inferSelect;
 type RegistrationRow = typeof registrations.$inferSelect;
-
-export type TournamentRosterMember = {
-  userId: string;
-  fullName: string;
-  role: "captain" | "player";
-  jerseyNumber: number | null;
-  onClubRoster: boolean;
-};
-
-export type ClubMemberForEventRoster = {
-  userId: string;
-  fullName: string;
-  role: "captain" | "player";
-  jerseyNumber: number | null;
-  /** Already on this event roster. */
-  onThisRoster: boolean;
-  /** Other team name in this tournament, if already claimed. */
-  claimedByTeamName: string | null;
-};
-
-export type SchoolMemberForEventRoster = {
-  userId: string;
-  fullName: string;
-  jerseyNumber: number | null;
-  claimedByTeamName: string | null;
-};
 
 async function findTournamentRosterClaim(
   client: DbClient,
@@ -154,7 +142,13 @@ export async function listTournamentRosterMembers(
       .from(tournamentRosterMembers)
       .innerJoin(users, eq(tournamentRosterMembers.userId, users.id))
       .where(eq(tournamentRosterMembers.registrationId, registrationId))
-      .orderBy(asc(users.fullName)),
+      .orderBy(
+        ...teamRosterOrderBy(
+          tournamentRosterMembers.role,
+          tournamentRosterMembers.jerseyNumber,
+          users.fullName
+        )
+      ),
     client
       .select({ userId: teamMembers.userId })
       .from(teamMembers)
@@ -255,6 +249,56 @@ async function actorCanEditTournamentRoster(
     )
     .limit(1);
   return captain != null;
+}
+
+/**
+ * Hosts (organizer, co-host, host-school officers, admin) may confirm a roster
+ * with fewer than {@link MIN_CONFIRMED_TOURNAMENT_ROSTER_SIZE} players.
+ */
+export async function actorCanConfirmShortTournamentRoster(
+  client: DbClient,
+  tournament: Pick<TournamentRow, "id" | "organizerId" | "hostSchoolId">,
+  actorUserId: string
+): Promise<boolean> {
+  const [actor] = await client
+    .select({ role: users.role, disabledAt: users.disabledAt })
+    .from(users)
+    .where(eq(users.id, actorUserId))
+    .limit(1);
+  if (!actor || actor.disabledAt != null) return false;
+  if (actor.role === "admin" || tournament.organizerId === actorUserId) {
+    return true;
+  }
+
+  const [staff] = await client
+    .select({ role: tournamentStaff.role })
+    .from(tournamentStaff)
+    .where(
+      and(
+        eq(tournamentStaff.tournamentId, tournament.id),
+        eq(tournamentStaff.userId, actorUserId),
+        eq(tournamentStaff.role, "co_host")
+      )
+    )
+    .limit(1);
+  if (staff) return true;
+
+  if (!tournament.hostSchoolId) return false;
+  const [officer] = await client
+    .select({ id: schoolMembers.id })
+    .from(schoolMembers)
+    .where(
+      and(
+        eq(schoolMembers.schoolId, tournament.hostSchoolId),
+        eq(schoolMembers.userId, actorUserId),
+        or(
+          eq(schoolMembers.role, "president"),
+          eq(schoolMembers.role, "officer")
+        )
+      )
+    )
+    .limit(1);
+  return officer != null;
 }
 
 async function clearRosterConfirmation(
@@ -566,7 +610,13 @@ export async function listClubMembersForEventRoster(
       .from(teamMembers)
       .innerJoin(users, eq(teamMembers.userId, users.id))
       .where(eq(teamMembers.teamId, registration.teamId))
-      .orderBy(asc(users.fullName)),
+      .orderBy(
+        ...teamRosterOrderBy(
+          teamMembers.role,
+          teamMembers.jerseyNumber,
+          users.fullName
+        )
+      ),
     client
       .select({
         userId: tournamentRosterMembers.userId,
@@ -904,10 +954,23 @@ export async function confirmTournamentRoster(input: {
       .select({ count: sql<number>`count(*)::int` })
       .from(tournamentRosterMembers)
       .where(eq(tournamentRosterMembers.registrationId, registration.id));
-    if ((countRow?.count ?? 0) === 0) {
+    const rosterCount = countRow?.count ?? 0;
+    if (rosterCount === 0) {
       throw new OperationValidationError(
         "Add at least one player before confirming the event roster."
       );
+    }
+    if (rosterCount < MIN_CONFIRMED_TOURNAMENT_ROSTER_SIZE) {
+      const canBypass = await actorCanConfirmShortTournamentRoster(
+        client,
+        tournament,
+        input.actorUserId
+      );
+      if (!canBypass) {
+        throw new OperationValidationError(
+          `Add at least ${MIN_CONFIRMED_TOURNAMENT_ROSTER_SIZE} players to confirm, or ask the host to allow a shorter roster.`
+        );
+      }
     }
 
     await client

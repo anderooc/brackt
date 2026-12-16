@@ -28,6 +28,7 @@ import {
 } from "@/lib/tournaments/permissions";
 import { isTournamentArchived } from "@/lib/tournament-status";
 import {
+  actorCanConfirmShortTournamentRoster,
   listClubMembersForEventRoster,
   listSchoolMembersForEventRoster,
   listTournamentRosterMembers,
@@ -44,8 +45,8 @@ export async function generateMetadata({
 }: Pick<Props, "params">): Promise<Metadata> {
   const { slug } = await params;
   const name = await getTournamentNameBySlug(slug);
-  if (!name) return pageMetadata("Event roster");
-  return pageMetadata(pageTitle("Event roster", name));
+  if (!name) return pageMetadata("Tournament roster");
+  return pageMetadata(pageTitle("Tournament roster", name));
 }
 
 export default async function EventRosterPage({ params }: Props) {
@@ -113,11 +114,13 @@ export default async function EventRosterPage({ params }: Props) {
     redirect(tournamentTabUrl(slug, "teams"));
   }
 
-  const [roster, clubMembers, schoolRosterCandidates] = await Promise.all([
-    listTournamentRosterMembers(registration.id),
-    listClubMembersForEventRoster(registration.id),
-    listSchoolMembersForEventRoster(registration.id),
-  ]);
+  const [roster, clubMembers, schoolRosterCandidates, canConfirmShortRoster] =
+    await Promise.all([
+      listTournamentRosterMembers(registration.id),
+      listClubMembersForEventRoster(registration.id),
+      listSchoolMembersForEventRoster(registration.id),
+      actorCanConfirmShortTournamentRoster(db, tournament, user.id),
+    ]);
 
   const editable =
     !isTournamentArchived(tournament.date) &&
@@ -135,7 +138,7 @@ export default async function EventRosterPage({ params }: Props) {
           ← Back to teams
         </Link>
         <h1 className="mt-2 text-xl font-semibold tracking-tight">
-          Event roster
+          Tournament roster
         </h1>
         <p className="text-sm text-muted-foreground">{tournament.name}</p>
       </div>
@@ -146,6 +149,7 @@ export default async function EventRosterPage({ params }: Props) {
         teamName={registration.teamName}
         confirmedAt={registration.rosterConfirmedAt}
         editable={editable}
+        canConfirmShortRoster={canConfirmShortRoster}
         roster={roster}
         clubMembers={clubMembers}
         schoolMembers={schoolRosterCandidates}

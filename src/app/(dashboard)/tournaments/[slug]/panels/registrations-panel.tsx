@@ -207,7 +207,7 @@ function RegistrationPanelDescription({
   if (listKind === "teams" && canManage) {
     return (
       <p className="text-sm text-muted-foreground">
-        Confirm event rosters, assign pools, then generate matches.
+        Confirm tournament rosters, assign pools, then generate matches.
       </p>
     );
   }
