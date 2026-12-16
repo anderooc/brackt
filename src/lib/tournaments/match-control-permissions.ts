@@ -32,12 +32,25 @@ export function isRefTeamMember(
   return ids.has(match.refTeamId);
 }
 
+/**
+ * Match console pages (warmup / scorekeeping) open only once the host sets the
+ * tournament to In progress. Completed events stay readable for history.
+ */
+export function isMatchConsoleOpen(
+  tournament: Pick<TournamentForPermissions, "status" | "date">
+): boolean {
+  if (isTournamentArchived(tournament.date)) return false;
+  return (
+    tournament.status === "in_progress" || tournament.status === "completed"
+  );
+}
+
 /** Host/TD override for scoring without claiming a crew slot. */
 export async function canHostOverrideMatchScoring(
   tournament: TournamentForPermissions,
   user: UserForPermissions
 ): Promise<boolean> {
-  if (isTournamentArchived(tournament.date)) return false;
+  if (!isMatchConsoleOpen(tournament)) return false;
   return resolveIsTournamentOrganizer(tournament, user);
 }
 

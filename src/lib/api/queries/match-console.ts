@@ -38,6 +38,7 @@ import {
   canClaimRefCrewSlot,
   canEditMatchScores,
   canRunMatchLifecycle,
+  isMatchConsoleOpen,
   isRefTeamMember,
 } from "@/lib/tournaments/match-control-permissions";
 import {
@@ -50,7 +51,7 @@ import {
   isBracketRoundOneByeMatch,
 } from "@/lib/utils/bracket";
 import type { MatchConsoleContract } from "../contracts/match-console";
-import { notFound } from "../errors";
+import { forbidden, notFound } from "../errors";
 import { asMatchStatus } from "./tournament-detail";
 import { loadMatchRefCrewStateForViewer } from "./match-ref-crew-mutations";
 
@@ -74,6 +75,12 @@ export async function loadMatchConsoleForViewer(
 
   const match = await resolveMatchInTournament(tournament.id, matchSlug);
   if (!match) throw notFound("Match not found.");
+
+  if (!isMatchConsoleOpen(tournament)) {
+    throw forbidden(
+      "Match pages open when the tournament is set to In progress."
+    );
+  }
 
   const divisionByMatch = await getMatchDivisionIdMap(tournament.id);
   const divisionId = divisionByMatch.get(match.id);

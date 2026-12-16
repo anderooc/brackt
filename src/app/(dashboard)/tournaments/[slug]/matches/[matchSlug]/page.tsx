@@ -27,6 +27,7 @@ import {
   canClaimRefCrewSlot,
   canEditMatchScores,
   canRunMatchLifecycle,
+  isMatchConsoleOpen,
   isRefTeamMember,
 } from "@/lib/tournaments/match-control-permissions";
 import {
@@ -103,6 +104,11 @@ export default async function MatchPage({ params }: Props) {
 
   const match = await resolveMatchInTournament(tournament.id, matchSlug);
   if (!match) notFound();
+
+  // Match consoles open only after the host sets status to In progress.
+  if (!isMatchConsoleOpen(tournament)) {
+    redirect(tournamentTabUrl(slug, "matches"));
+  }
 
   // Canonicalize legacy UUID links to the readable slug URL.
   if (isUuid(matchSlug) && match.slug !== matchSlug) {
