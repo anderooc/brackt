@@ -20,6 +20,7 @@
 
 import { useMemo, useOptimistic, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { updateTournamentStatus } from "../actions";
 import type { TournamentStatus } from "@/types";
 import {
@@ -90,11 +91,13 @@ export function StatusControls({
       try {
         const result = await updateTournamentStatus(tournamentId, next);
         if (result?.error) {
+          toast.error(result.error);
           await router.refresh();
           return;
         }
         await router.refresh();
       } catch {
+        toast.error("Could not update tournament status.");
         await router.refresh();
       } finally {
         setBlocking(false);

@@ -74,6 +74,7 @@ import {
   getPaymentsByRegistrationIds,
   paymentBlocksConfirm,
 } from "@/lib/tournaments/payment-compliance";
+import { getTournamentInProgressReadiness } from "@/lib/tournaments/tournament-in-progress-readiness";
 import {
   ensureDivisionAutoPool,
   syncDivisionAutoPoolMembers,
@@ -625,6 +626,13 @@ export async function updateTournamentStatus(
   ];
   if (!allowed.includes(status)) {
     return { error: "Invalid tournament status" };
+  }
+
+  if (status === "in_progress" && tournament.status !== "in_progress") {
+    const readiness = await getTournamentInProgressReadiness(tournament);
+    if (!readiness.ready && readiness.error) {
+      return { error: readiness.error };
+    }
   }
 
   await db

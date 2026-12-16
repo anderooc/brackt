@@ -47,6 +47,7 @@ import {
 } from "@/lib/tournaments/permissions";
 import { invalidatePublicTournamentCachesByIds } from "@/lib/tournaments/public-cache-invalidation";
 import { registrationAvailabilityLockedStateError } from "@/lib/tournaments/registrations";
+import { getTournamentInProgressReadiness } from "@/lib/tournaments/tournament-in-progress-readiness";
 import {
   createDivisionSchema,
   registrationAvailabilitySchema,
@@ -375,6 +376,13 @@ export async function updateTournamentHostStatus(
     throw badRequest(
       "This tournament is archived (past its date). Update the date first to change status."
     );
+  }
+
+  if (status === "in_progress" && tournament.status !== "in_progress") {
+    const readiness = await getTournamentInProgressReadiness(tournament);
+    if (!readiness.ready && readiness.error) {
+      throw badRequest(readiness.error);
+    }
   }
 
   const [updated] = await db
