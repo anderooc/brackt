@@ -400,10 +400,50 @@ export async function updateTournamentPacketAccentColor(
   return { success: true as const, packetAccentColor: color };
 }
 
+
 /**
  * Updates the per-set scoring rules used everywhere matches are scored. Already
  * completed sets are not touched so changing format mid-tournament is safe.
  */
+/**
+ * Marks pool settings as reviewed for the host checklist. Opening the Pool
+ * settings dialog and closing it is enough; values do not need to change.
+ */
+export async function acknowledgePoolSettings(tournamentId: string) {
+  const user = await requireUser();
+
+  const [tournament] = await db
+    .select({
+      id: tournaments.id,
+      organizerId: tournaments.organizerId,
+      hostSchoolId: tournaments.hostSchoolId,
+      poolSettingsSavedAt: tournaments.poolSettingsSavedAt,
+    })
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament || !(await resolveIsTournamentOrganizer(tournament, user))) {
+    return { error: "Only the organizer can update pool settings" };
+  }
+
+  if (tournament.poolSettingsSavedAt) {
+    return { success: true as const, alreadyAcknowledged: true as const };
+  }
+
+  await db
+    .update(tournaments)
+    .set({
+      poolSettingsSavedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(tournaments.id, tournamentId));
+
+  revalidatePath("/tournaments/[slug]", "page");
+  revalidatePath("/tournaments/[slug]/scoring", "page");
+  return { success: true as const, alreadyAcknowledged: false as const };
+}
+
 export async function updateTournamentMatchFormat(
   tournamentId: string,
   input: {
