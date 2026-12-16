@@ -80,16 +80,15 @@ const PACKET_NOTES_SECTIONS = [
   },
 ] as const;
 
-/** Hover panel columns — Check-in & Contact sit at the top of column 2. */
-const PACKET_NOTES_COLUMNS = [
-  [
-    PACKET_NOTES_SECTIONS[0],
-    PACKET_NOTES_SECTIONS[1],
-    PACKET_NOTES_SECTIONS[2],
-    PACKET_NOTES_SECTIONS[4],
-    PACKET_NOTES_SECTIONS[6],
-  ],
-  [PACKET_NOTES_SECTIONS[3], PACKET_NOTES_SECTIONS[5]],
+/** Hover panel order: Check-in & Contact lead column 2 in a 2-col grid. */
+const PACKET_NOTES_HOVER_ORDER = [
+  PACKET_NOTES_SECTIONS[0], // Agenda
+  PACKET_NOTES_SECTIONS[3], // Check-in
+  PACKET_NOTES_SECTIONS[1], // Parking
+  PACKET_NOTES_SECTIONS[5], // Contact
+  PACKET_NOTES_SECTIONS[2], // Food
+  PACKET_NOTES_SECTIONS[4], // Payment
+  PACKET_NOTES_SECTIONS[6], // Other rules
 ] as const;
 
 const PACKET_NOTES_OUTLINE = PACKET_NOTES_SECTIONS.map(
@@ -249,36 +248,17 @@ export function TournamentPacketPanel({
                         role="tooltip"
                         className="pointer-events-none absolute top-[calc(100%+6px)] left-0 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover p-3 text-left text-popover-foreground opacity-0 shadow-md ring-1 ring-foreground/10 transition-opacity duration-150 before:absolute before:-top-2 before:right-0 before:left-0 before:h-2 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none"
                       >
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                          {PACKET_NOTES_COLUMNS.map((column, columnIndex) => (
-                            <div
-                              key={columnIndex}
-                              className="flex flex-col gap-3"
-                            >
-                              {column.map((section) => (
-                                <div
-                                  key={section.title}
-                                  className="space-y-1"
-                                >
-                                  <p className="text-xs font-semibold text-foreground">
-                                    {section.title}
-                                  </p>
-                                  <ul className="space-y-0.5 text-xs leading-relaxed text-muted-foreground">
-                                    {section.items.map((item) => (
-                                      <li
-                                        key={item}
-                                        className="flex gap-1.5"
-                                      >
-                                        <span
-                                          className="mt-1.5 size-1 shrink-0 rounded-full bg-muted-foreground/50"
-                                          aria-hidden
-                                        />
-                                        <span>{item}</span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                </div>
-                              ))}
+                        <div className="grid grid-cols-2 items-start gap-x-4 gap-y-3">
+                          {PACKET_NOTES_HOVER_ORDER.map((section) => (
+                            <div key={section.title} className="min-w-0 space-y-1">
+                              <p className="text-xs font-semibold text-foreground">
+                                {section.title}
+                              </p>
+                              <ul className="list-disc space-y-0.5 pl-3.5 text-xs leading-relaxed text-muted-foreground marker:text-muted-foreground/70">
+                                {section.items.map((item) => (
+                                  <li key={item}>{item}</li>
+                                ))}
+                              </ul>
                             </div>
                           ))}
                         </div>
