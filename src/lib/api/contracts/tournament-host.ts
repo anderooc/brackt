@@ -121,6 +121,7 @@ export interface TournamentHostWaiverUploadResultContract {
 export interface TournamentPacketHostContract {
   notes: string | null;
   accentColor: string | null;
+  template: string;
   canEdit: boolean;
   lockedReason: string | null;
 }

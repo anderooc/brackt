@@ -41,6 +41,10 @@ import {
 } from "@/lib/validators";
 import { flagBlockedContent } from "@/lib/admin/content-flags";
 import { validateCourtInput } from "@/lib/tournaments/court-display";
+import {
+  isPacketTemplateId,
+  parsePacketTemplateId,
+} from "@/lib/tournaments/packet-pdf-templates";
 import { createTournamentWithHostLocks } from "@/lib/tournaments/tournament-creation";
 import {
   addTournamentStaffForUser,
@@ -400,6 +404,36 @@ export async function updateTournamentPacketAccentColor(
   return { success: true as const, packetAccentColor: color };
 }
 
+export async function updateTournamentPacketTemplate(
+  tournamentId: string,
+  template: string
+) {
+  const user = await requireUser();
+
+  if (!isPacketTemplateId(template)) {
+    return { error: "Choose a valid packet template." };
+  }
+  const packetTemplate = parsePacketTemplateId(template);
+
+  const [tournament] = await db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament || !(await resolveIsTournamentOrganizer(tournament, user))) {
+    return { error: "Only the organizer can edit the tournament packet." };
+  }
+
+  await db
+    .update(tournaments)
+    .set({ packetTemplate, updatedAt: new Date() })
+    .where(eq(tournaments.id, tournamentId));
+
+  revalidatePath("/tournaments/[slug]", "page");
+
+  return { success: true as const, packetTemplate };
+}
 
 /**
  * Updates the per-set scoring rules used everywhere matches are scored. Already

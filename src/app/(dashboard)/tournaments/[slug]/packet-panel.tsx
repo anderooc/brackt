@@ -32,37 +32,72 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { PacketTemplatePicker } from "@/components/tournaments/packet-template-picker";
+import {
+  parsePacketTemplateId,
+  type PacketTemplateId,
+} from "@/lib/tournaments/packet-pdf-templates";
 import {
   updateTournamentPacketNotes,
   updateTournamentPacketAccentColor,
+  updateTournamentPacketTemplate,
 } from "../actions";
 
-const PACKET_NOTES_PLACEHOLDER = `Suggested sections (edit as needed):
+const PACKET_NOTES_SECTIONS = [
+  {
+    title: "Agenda",
+    items: [
+      "Check-in opens — time & location",
+      "Captains meeting",
+      "Pool warmup start",
+      "Lunch break",
+      "Bracket play begins",
+    ],
+  },
+  {
+    title: "Parking",
+    items: ["Cost, which garages/lots, map notes"],
+  },
+  {
+    title: "Food",
+    items: ["Nearby options and venue food rules"],
+  },
+  {
+    title: "Check-in",
+    items: ["ID requirements, wristbands, spectator policy"],
+  },
+  {
+    title: "Payment",
+    items: ["How to pay entry fees, deposit refund rules"],
+  },
+  {
+    title: "Contact",
+    items: ["Day-of contact name and phone"],
+  },
+  {
+    title: "Other rules",
+    items: ["Facility restrictions, trainer, bag policy"],
+  },
+] as const;
 
-AGENDA
-• Check-in opens — time & location
-• Captains meeting
-• Pool warmup start
-• Lunch break
-• Bracket play begins
+/** Hover panel columns — Check-in & Contact sit at the top of column 2. */
+const PACKET_NOTES_COLUMNS = [
+  [
+    PACKET_NOTES_SECTIONS[0],
+    PACKET_NOTES_SECTIONS[1],
+    PACKET_NOTES_SECTIONS[2],
+    PACKET_NOTES_SECTIONS[4],
+    PACKET_NOTES_SECTIONS[6],
+  ],
+  [PACKET_NOTES_SECTIONS[3], PACKET_NOTES_SECTIONS[5]],
+] as const;
 
-PARKING
-• Cost, which garages/lots, map notes
-
-FOOD
-• Nearby options and venue food rules
-
-CHECK-IN
-• ID requirements, wristbands, spectator policy
-
-PAYMENT
-• How to pay entry fees, deposit refund rules
-
-CONTACT
-• Day-of contact name and phone
-
-OTHER RULES
-• Facility restrictions, trainer, bag policy`;
+const PACKET_NOTES_OUTLINE = PACKET_NOTES_SECTIONS.map(
+  (section) =>
+    `${section.title.toUpperCase()}\n${section.items
+      .map((item) => `• ${item}`)
+      .join("\n")}`
+).join("\n\n");
 
 const DEFAULT_COLOR = "#C93D2E";
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -72,6 +107,7 @@ export function TournamentPacketPanel({
   slug,
   initialPacketNotes,
   initialAccentColor,
+  initialTemplate,
   canEdit,
   lockedReason,
 }: {
@@ -79,6 +115,7 @@ export function TournamentPacketPanel({
   slug: string;
   initialPacketNotes: string | null;
   initialAccentColor: string | null;
+  initialTemplate: string | null;
   canEdit: boolean;
   lockedReason?: string | null;
 }) {
@@ -98,7 +135,14 @@ export function TournamentPacketPanel({
   const [colorError, setColorError] = useState<string | null>(null);
   const colorDirty = colorInput !== accentColor;
 
+  const [template, setTemplate] = useState<PacketTemplateId>(
+    parsePacketTemplateId(initialTemplate)
+  );
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+
   const dirty = draftNotes !== notes;
+  const previewAccent = HEX_RE.test(colorInput) ? colorInput : accentColor;
 
   async function handleSaveNotes() {
     if (!canEdit) return;
@@ -145,6 +189,29 @@ export function TournamentPacketPanel({
     }
   }
 
+  async function handleSelectTemplate(next: PacketTemplateId) {
+    if (!canEdit || next === template || templateSaving) return;
+    const previous = template;
+    setTemplate(next);
+    setTemplateSaving(true);
+    setTemplateError(null);
+    const result = await updateTournamentPacketTemplate(tournamentId, next);
+    if (result?.error) {
+      setTemplate(previous);
+      setTemplateError(result.error);
+      setTemplateSaving(false);
+      return;
+    }
+    if ("success" in result && result.success) {
+      setTemplate(parsePacketTemplateId(result.packetTemplate));
+      setTemplateSaving(false);
+      startTransition(() => router.refresh());
+    } else {
+      setTemplate(previous);
+      setTemplateSaving(false);
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -166,13 +233,81 @@ export function TournamentPacketPanel({
         {canEdit ? (
           <>
             <div className="space-y-2">
-              <Label htmlFor="packet-notes">Logistics & day-of notes</Label>
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <Label htmlFor="packet-notes">Logistics & day-of notes</Label>
+                  <div className="text-xs text-muted-foreground">
+                    Printed in the team packet.{" "}
+                    <span className="group relative inline-block">
+                      <button
+                        type="button"
+                        className="rounded-sm font-medium text-foreground underline decoration-foreground/25 underline-offset-2 transition-colors hover:decoration-foreground/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        Suggested sections
+                      </button>
+                      <div
+                        role="tooltip"
+                        className="pointer-events-none absolute top-[calc(100%+6px)] left-0 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover p-3 text-left text-popover-foreground opacity-0 shadow-md ring-1 ring-foreground/10 transition-opacity duration-150 before:absolute before:-top-2 before:right-0 before:left-0 before:h-2 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none"
+                      >
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                          {PACKET_NOTES_COLUMNS.map((column, columnIndex) => (
+                            <div
+                              key={columnIndex}
+                              className="flex flex-col gap-3"
+                            >
+                              {column.map((section) => (
+                                <div
+                                  key={section.title}
+                                  className="space-y-1"
+                                >
+                                  <p className="text-xs font-semibold text-foreground">
+                                    {section.title}
+                                  </p>
+                                  <ul className="space-y-0.5 text-xs leading-relaxed text-muted-foreground">
+                                    {section.items.map((item) => (
+                                      <li
+                                        key={item}
+                                        className="flex gap-1.5"
+                                      >
+                                        <span
+                                          className="mt-1.5 size-1 shrink-0 rounded-full bg-muted-foreground/50"
+                                          aria-hidden
+                                        />
+                                        <span>{item}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </span>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => {
+                    setDraftNotes((current) => {
+                      const trimmed = current.trim();
+                      if (!trimmed) return PACKET_NOTES_OUTLINE;
+                      return `${trimmed}\n\n${PACKET_NOTES_OUTLINE}`;
+                    });
+                  }}
+                >
+                  Insert outline
+                </Button>
+              </div>
               <Textarea
                 id="packet-notes"
                 value={draftNotes}
                 onChange={(e) => setDraftNotes(e.target.value)}
-                placeholder={PACKET_NOTES_PLACEHOLDER}
-                rows={14}
+                placeholder="Agenda, parking, food, check-in, payment, contacts…"
+                rows={12}
                 className="font-mono text-sm"
                 disabled={saving}
               />
@@ -192,13 +327,26 @@ export function TournamentPacketPanel({
             </div>
 
             <div className="space-y-2 border-t pt-4">
+              <PacketTemplatePicker
+                value={template}
+                accentColor={previewAccent}
+                disabled={!canEdit}
+                saving={templateSaving}
+                onChange={(id) => void handleSelectTemplate(id)}
+              />
+              {templateError ? (
+                <p className="text-sm text-destructive">{templateError}</p>
+              ) : null}
+            </div>
+
+            <div className="space-y-2 border-t pt-4">
               <Label className="flex items-center gap-1.5">
                 <Palette className="h-3.5 w-3.5 text-muted-foreground" />
-                PDF header color
+                Accent color
               </Label>
               <p className="text-xs text-muted-foreground">
-                Customize the header band color to match your school. Defaults
-                to brackt red.
+                Used for table headers and accents. Match Day also uses it for
+                the header band.
               </p>
               <div className="flex items-center gap-2">
                 <input
@@ -207,7 +355,7 @@ export function TournamentPacketPanel({
                   onChange={(e) => setColorInput(e.target.value)}
                   className="h-9 w-12 cursor-pointer rounded border p-0.5"
                   disabled={colorSaving}
-                  aria-label="Pick header color"
+                  aria-label="Pick accent color"
                 />
                 <Input
                   value={colorInput}
@@ -234,14 +382,24 @@ export function TournamentPacketPanel({
           </>
         ) : initialPacketNotes ? (
           <div className="space-y-2">
-            <Label htmlFor="packet-notes-readonly">Logistics & day-of notes</Label>
+            <Label htmlFor="packet-notes-readonly">
+              Logistics & day-of notes
+            </Label>
             <Textarea
               id="packet-notes-readonly"
               value={initialPacketNotes}
               readOnly
-              rows={14}
+              rows={12}
               className="font-mono text-sm"
             />
+            <div className="border-t pt-4">
+              <PacketTemplatePicker
+                value={template}
+                accentColor={accentColor}
+                disabled
+                onChange={() => {}}
+              />
+            </div>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">

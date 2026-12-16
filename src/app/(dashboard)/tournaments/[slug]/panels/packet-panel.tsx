@@ -23,6 +23,7 @@ export function TournamentPacketTabPanel({
   slug,
   packetNotes,
   packetAccentColor,
+  packetTemplate,
   canEdit,
   lockedReason,
 }: {
@@ -30,6 +31,7 @@ export function TournamentPacketTabPanel({
   slug: string;
   packetNotes: string | null;
   packetAccentColor: string | null;
+  packetTemplate: string | null;
   canEdit: boolean;
   lockedReason?: string | null;
 }) {
@@ -39,6 +41,7 @@ export function TournamentPacketTabPanel({
       slug={slug}
       initialPacketNotes={packetNotes}
       initialAccentColor={packetAccentColor}
+      initialTemplate={packetTemplate}
       canEdit={canEdit}
       lockedReason={lockedReason}
     />

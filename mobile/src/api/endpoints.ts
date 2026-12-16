@@ -1042,7 +1042,11 @@ export function fetchTournamentHostPacket(
 
 export function updateTournamentHostPacket(
   slug: string,
-  body: { notes?: string; accentColor?: string | null }
+  body: {
+    notes?: string;
+    accentColor?: string | null;
+    template?: "center_court" | "match_day" | "clean_sheet";
+  }
 ): Promise<TournamentPacketHostContract> {
   return apiRequest(tournamentPath(slug, "/host/packet"), {
     method: "PATCH",

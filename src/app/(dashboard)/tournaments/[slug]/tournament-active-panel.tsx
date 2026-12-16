@@ -94,6 +94,7 @@ export async function TournamentActivePanel({
             slug={tournament.slug}
             packetNotes={tournament.packetNotes}
             packetAccentColor={tournament.packetAccentColor ?? null}
+            packetTemplate={tournament.packetTemplate ?? null}
             canEdit={canEditSetup}
             lockedReason={preparationLockedReason}
           />

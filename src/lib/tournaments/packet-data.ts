@@ -56,6 +56,10 @@ import {
   type PacketBracketStructure,
 } from "@/lib/tournaments/packet-bracket-tree";
 import { formatTimeInZone } from "@/lib/tournament-time";
+import {
+  parsePacketTemplateId,
+  type PacketTemplateId,
+} from "@/lib/tournaments/packet-pdf-templates";
 
 export type PacketRegisteredTeam = {
   name: string;
@@ -131,6 +135,7 @@ export type PacketData = {
   bracketSchedule: PacketBracketScheduleRow[];
   bracketStructures: PacketBracketStructure[];
   accentColor: string;
+  templateId: PacketTemplateId;
 };
 
 const PACKET_REGISTRATION_STATUSES = [
@@ -532,6 +537,7 @@ export async function gatherPacketData(
     bracketSchedule,
     bracketStructures,
     accentColor: tournament.packetAccentColor ?? "#C93D2E",
+    templateId: parsePacketTemplateId(tournament.packetTemplate),
   };
 }
 

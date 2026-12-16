@@ -511,6 +511,11 @@ export const tournaments = pgTable("tournaments", {
   packetNotes: text("packet_notes"),
   /** Hex color (e.g. "#1A3F7D") used as the header accent in the PDF packet. */
   packetAccentColor: text("packet_accent_color"),
+  /**
+   * PDF layout template: center_court | match_day | clean_sheet.
+   * Defaults to center_court (brand header).
+   */
+  packetTemplate: text("packet_template").default("center_court").notNull(),
   /** When true, registered teams must complete the uploaded waiver before check-in. */
   waiverEnabled: boolean("waiver_enabled").default(false).notNull(),
   waiverAllowDownloadPrint: boolean("waiver_allow_download_print")

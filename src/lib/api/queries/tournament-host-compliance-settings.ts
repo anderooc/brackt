@@ -136,6 +136,9 @@ const packetUpdateSchema = z.object({
   accentColor: z
     .union([z.string().regex(HEX_COLOR_RE), z.null()])
     .optional(),
+  template: z
+    .enum(["center_court", "match_day", "clean_sheet"])
+    .optional(),
 });
 
 async function requireOrganizerSetupEdit(slug: string, user: AppUser) {
@@ -328,6 +331,7 @@ export async function loadTournamentPacketForHost(
   return {
     notes: tournament.packetNotes,
     accentColor: tournament.packetAccentColor,
+    template: tournament.packetTemplate ?? "center_court",
     canEdit: true,
     lockedReason: null,
   };
@@ -360,6 +364,9 @@ export async function updateTournamentPacketForHost(
   if (parsed.data.accentColor !== undefined) {
     updates.packetAccentColor = parsed.data.accentColor;
   }
+  if (parsed.data.template !== undefined) {
+    updates.packetTemplate = parsed.data.template;
+  }
 
   await db
     .update(tournaments)
@@ -370,6 +377,7 @@ export async function updateTournamentPacketForHost(
     .select({
       packetNotes: tournaments.packetNotes,
       packetAccentColor: tournaments.packetAccentColor,
+      packetTemplate: tournaments.packetTemplate,
     })
     .from(tournaments)
     .where(eq(tournaments.id, tournament.id))
@@ -378,6 +386,7 @@ export async function updateTournamentPacketForHost(
   return {
     notes: updated?.packetNotes ?? null,
     accentColor: updated?.packetAccentColor ?? null,
+    template: updated?.packetTemplate ?? "center_court",
     canEdit: true,
     lockedReason: null,
   };

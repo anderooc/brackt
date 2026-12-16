@@ -17,9 +17,14 @@
  */
 
 import type { TournamentPacketHostContract } from "@/lib/api/contracts/tournament-host";
+import {
+  PACKET_TEMPLATE_OPTIONS,
+  parsePacketTemplateId,
+  type PacketTemplateId,
+} from "@/lib/tournaments/packet-pdf-templates";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
   fetchTournamentHostPacket,
   updateTournamentHostPacket,
@@ -53,6 +58,9 @@ export default function PacketSettingsScreen() {
   const [savedNotes, setSavedNotes] = useState("");
   const [colorInput, setColorInput] = useState(DEFAULT_COLOR);
   const [savedColor, setSavedColor] = useState(DEFAULT_COLOR);
+  const [template, setTemplate] = useState<PacketTemplateId>("center_court");
+  const [savedTemplate, setSavedTemplate] =
+    useState<PacketTemplateId>("center_court");
   const [canEdit, setCanEdit] = useState(true);
   const [lockedReason, setLockedReason] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,10 +84,13 @@ export default function PacketSettingsScreen() {
   function applyPacket(packet: TournamentPacketHostContract) {
     const nextNotes = packet.notes ?? "";
     const nextColor = packet.accentColor ?? DEFAULT_COLOR;
+    const nextTemplate = parsePacketTemplateId(packet.template);
     setNotes(nextNotes);
     setSavedNotes(nextNotes);
     setColorInput(nextColor);
     setSavedColor(nextColor);
+    setTemplate(nextTemplate);
+    setSavedTemplate(nextTemplate);
     setCanEdit(packet.canEdit);
     setLockedReason(packet.lockedReason);
   }
@@ -115,7 +126,8 @@ export default function PacketSettingsScreen() {
   const colorValid = HEX_RE.test(trimmedColor);
   const notesDirty = notes !== savedNotes;
   const colorDirty = trimmedColor !== savedColor;
-  const dirty = notesDirty || colorDirty;
+  const templateDirty = template !== savedTemplate;
+  const dirty = notesDirty || colorDirty || templateDirty;
 
   async function onSave() {
     if (!canEdit || busy || !dirty) return;
@@ -131,6 +143,7 @@ export default function PacketSettingsScreen() {
       const next = await updateTournamentHostPacket(slug!, {
         ...(notesDirty ? { notes } : {}),
         ...(colorDirty ? { accentColor: trimmedColor } : {}),
+        ...(templateDirty ? { template } : {}),
       });
       applyPacket(next);
       setSaved(true);
@@ -150,6 +163,54 @@ export default function PacketSettingsScreen() {
         {lockedReason ? (
           <Banner tone="info" title="Packet locked" message={lockedReason} />
         ) : null}
+
+        <Section
+          title="PDF template"
+          description="Layout for the downloadable team packet."
+        >
+          <View style={styles.templateRow}>
+            {PACKET_TEMPLATE_OPTIONS.map((option) => {
+              const selected = template === option.id;
+              return (
+                <Pressable
+                  key={option.id}
+                  disabled={!canEdit || busy}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={option.label}
+                  onPress={() => {
+                    setSaved(false);
+                    setTemplate(option.id);
+                  }}
+                  style={[
+                    styles.templateCard,
+                    {
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor: colors.card,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.templateLabel,
+                      { color: colors.foreground },
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.templateDesc,
+                      { color: colors.mutedForeground },
+                    ]}
+                  >
+                    {option.description}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Section>
 
         <Section
           title="Logistics notes"
@@ -174,8 +235,8 @@ export default function PacketSettingsScreen() {
         </Section>
 
         <Section
-          title="Header color"
-          description="Color of the header band on the packet PDF."
+          title="Accent color"
+          description="Used for table headers and accents. Match Day also uses it for the header band."
         >
           <FormField
             label="Hex color"
@@ -258,4 +319,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   colorInput: { flex: 1 },
+  templateRow: { gap: space.sm },
+  templateCard: {
+    borderWidth: 1.5,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    gap: 2,
+  },
+  templateLabel: { fontSize: 14, fontWeight: "700" },
+  templateDesc: { fontSize: 12, lineHeight: 16 },
 });

@@ -110,6 +110,7 @@ export async function duplicateTournamentAsDraftWithDb(
         bracketSettingsSavedAt: source.bracketSettingsSavedAt,
         packetNotes: source.packetNotes,
         packetAccentColor: source.packetAccentColor,
+        packetTemplate: source.packetTemplate,
         waiverEnabled: source.waiverEnabled,
         waiverAllowDownloadPrint: source.waiverAllowDownloadPrint,
         waiverAllowThirdParty: source.waiverAllowThirdParty,

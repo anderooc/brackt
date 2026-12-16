@@ -16,13 +16,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  type ReactNode,
+} from "react";
 import {
   Document,
   Page,
   Text,
   View,
   StyleSheet,
+  Svg,
+  Path,
 } from "@react-pdf/renderer";
 import type {
   PacketData,
@@ -38,256 +44,437 @@ import {
   formatCourtLabel,
   groupCourtsByLocation,
 } from "@/lib/tournaments/court-display";
+import {
+  COURT,
+  COURT_SYMBOL,
+  FONT,
+  NET,
+  WHITE,
+  ensurePacketFonts,
+} from "@/lib/tournaments/packet-pdf-theme";
+import {
+  resolvePacketTheme,
+  type PacketTheme,
+} from "@/lib/tournaments/packet-pdf-templates";
 
-const INK = "#1E293B";
-const MUTED = "#64748B";
-const BORDER = "#E2E8F0";
-const SURFACE = "#F8FAFC";
-const SURFACE_ALT = "#F1F5F9";
-const WHITE = "#FFFFFF";
-const CONTINUATION_TOP = 32;
+type PacketStyles = ReturnType<typeof buildPacketStyles>;
 
-const S = StyleSheet.create({
-  page: {
-    paddingTop: 0,
-    paddingBottom: 60,
-    paddingHorizontal: 0,
-    fontSize: 10,
-    fontFamily: "Helvetica",
-    lineHeight: 1.5,
-    color: INK,
-  },
-  header: {
-    paddingTop: 32,
-    paddingBottom: 24,
-    paddingHorizontal: 40,
-    marginBottom: 24,
-  },
-  headerDate: {
-    fontSize: 15,
-    fontFamily: "Helvetica-Bold",
-    color: WHITE,
-    marginBottom: 6,
-    letterSpacing: 0.3,
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontFamily: "Helvetica-Bold",
-    color: WHITE,
-    letterSpacing: -0.5,
-    lineHeight: 1.15,
-    marginBottom: 8,
-  },
-  headerSchool: {
-    fontSize: 12,
-    color: WHITE,
-    opacity: 0.92,
-    marginBottom: 14,
-  },
-  headerMetaStrip: {
-    paddingTop: 12,
-    paddingBottom: 12,
-    paddingHorizontal: 40,
-    marginHorizontal: -40,
-    marginBottom: -24,
-  },
-  headerMeta: {
-    fontSize: 9,
-    color: WHITE,
-    opacity: 0.88,
-    marginBottom: 2,
-  },
-  headerMetaStrong: {
-    fontFamily: "Helvetica-Bold",
-    color: WHITE,
-    opacity: 1,
-  },
-  body: {
-    paddingHorizontal: 40,
-  },
-  locationBlock: {
-    marginBottom: 22,
-  },
-  locationLabel: {
-    fontSize: 7.5,
-    fontFamily: "Helvetica-Bold",
-    color: MUTED,
-    textTransform: "uppercase",
-    letterSpacing: 0.7,
-    marginBottom: 5,
-  },
-  locationName: {
-    fontSize: 12,
-    fontFamily: "Helvetica-Bold",
-    marginBottom: 4,
-  },
-  locationAddress: {
-    fontSize: 10,
-    color: MUTED,
-  },
-  section: {
-    marginBottom: 22,
-  },
-  sectionTitle: {
-    fontSize: 11,
-    fontFamily: "Helvetica-Bold",
-    color: INK,
-    marginBottom: 10,
-    paddingBottom: 5,
-    borderBottomWidth: 1.5,
-  },
-  subsectionTitle: {
-    fontSize: 9.5,
-    fontFamily: "Helvetica-Bold",
-    color: INK,
-    marginBottom: 8,
-    marginTop: 4,
-  },
-  paragraph: {
-    marginBottom: 4,
-    color: INK,
-  },
-  notes: {
-    fontSize: 9.5,
-    whiteSpace: "pre-wrap",
-    color: INK,
-    lineHeight: 1.55,
-  },
-  bulletList: {
-    gap: 4,
-  },
-  bullet: {
-    flexDirection: "row",
-    gap: 6,
-    marginBottom: 3,
-  },
-  bulletDot: {
-    width: 10,
-    fontSize: 10,
-  },
-  bulletText: {
-    flex: 1,
-    fontSize: 9.5,
-  },
-  teamGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-  },
-  teamCol: {
-    width: "50%",
-    paddingRight: 8,
-  },
-  teamRow: {
-    fontSize: 9.5,
-    marginBottom: 4,
-    paddingLeft: 8,
-    borderLeftWidth: 2,
-    borderLeftColor: BORDER,
-  },
-  table: {
-    borderWidth: 0.5,
-    borderColor: BORDER,
-    borderRadius: 4,
-    overflow: "hidden",
-    marginBottom: 12,
-  },
-  tableSubheader: {
-    flexDirection: "row",
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    fontFamily: "Helvetica-Bold",
-    fontSize: 8.5,
-    color: INK,
-    borderBottomWidth: 0.5,
-    borderBottomColor: BORDER,
-    backgroundColor: SURFACE_ALT,
-  },
-  tableHeader: {
-    flexDirection: "row",
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    fontFamily: "Helvetica-Bold",
-    fontSize: 8.5,
-    color: WHITE,
-  },
-  tableRow: {
-    flexDirection: "row",
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    fontSize: 9,
-    borderBottomWidth: 0.5,
-    borderBottomColor: BORDER,
-  },
-  tableRowAlt: {
-    backgroundColor: SURFACE_ALT,
-  },
-  colSeed: { width: "12%" },
-  colTeam: { width: "88%" },
-  colTime: { width: "13%" },
-  colCourt: { width: "20%" },
-  colRound: { width: "15%" },
-  colMatch: { width: "52%" },
-  emptyState: {
-    fontSize: 9.5,
-    color: MUTED,
-    fontStyle: "italic",
-    padding: 10,
-    backgroundColor: SURFACE,
-    borderRadius: 4,
-    borderWidth: 0.5,
-    borderColor: BORDER,
-  },
-  footer: {
-    position: "absolute",
-    bottom: 24,
-    left: 40,
-    right: 40,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    fontSize: 7.5,
-    color: MUTED,
-    borderTopWidth: 0.5,
-    borderTopColor: BORDER,
-    paddingTop: 8,
-  },
-  footerBrand: {
-    fontFamily: "Helvetica-Bold",
-    fontSize: 8,
-  },
-});
+const ThemeCtx = createContext<{
+  theme: PacketTheme;
+  S: PacketStyles;
+} | null>(null);
 
+function usePacketTheme() {
+  const ctx = useContext(ThemeCtx);
+  if (!ctx) throw new Error("Packet theme missing");
+  return ctx;
+}
+
+function buildPacketStyles(theme: PacketTheme) {
+  return StyleSheet.create({
+    page: {
+      paddingTop: 0,
+      paddingBottom: 52,
+      paddingHorizontal: 0,
+      fontSize: 9.5,
+      fontFamily: FONT,
+      fontWeight: 600,
+      lineHeight: 1.35,
+      color: theme.ink,
+      backgroundColor: theme.paper,
+    },
+    header: {
+      paddingTop: theme.headerPadTop,
+      paddingBottom: theme.headerPadBottom,
+      paddingHorizontal: theme.padX,
+      backgroundColor: theme.headerBg,
+    },
+    headerEyebrowRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 10,
+    },
+    headerEyebrow: {
+      fontSize: 7.5,
+      fontWeight: 800,
+      color: theme.headerFg,
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+      opacity: theme.headerMode === "minimal" ? 0.7 : 1,
+    },
+    headerDate: {
+      fontSize: 9,
+      fontWeight: 600,
+      color: theme.headerFg,
+      opacity: theme.headerMode === "minimal" ? 0.75 : 0.92,
+    },
+    headerTitle: {
+      fontSize: theme.titleSize,
+      fontWeight: 800,
+      color: theme.headerFg,
+      letterSpacing: -0.5,
+      lineHeight: 1.08,
+      marginBottom: 4,
+    },
+    headerSchool: {
+      fontSize: 10,
+      fontWeight: 600,
+      color: theme.headerFg,
+      opacity: theme.headerMode === "minimal" ? 0.7 : 0.9,
+      marginBottom: theme.headerMode === "minimal" ? 8 : 12,
+    },
+    headerNetRule: {
+      height: 3,
+      backgroundColor: NET,
+      marginHorizontal: -theme.padX,
+    },
+    headerAccentRule: {
+      height: 2,
+      backgroundColor: theme.accent,
+      width: 56,
+      marginTop: 6,
+      borderRadius: 1,
+    },
+    metaBand: {
+      flexDirection: "row",
+      gap: 18,
+      paddingTop: 10,
+      paddingBottom: 10,
+      paddingHorizontal: theme.padX,
+      backgroundColor: theme.metaBg,
+      borderBottomWidth: theme.headerMode === "minimal" ? 0 : 1,
+      borderBottomColor: theme.rule,
+      marginBottom: theme.bodyTopGap,
+    },
+    metaCol: { flex: 1 },
+    metaLabel: {
+      fontSize: 7,
+      fontWeight: 800,
+      color: theme.brand,
+      letterSpacing: 0.8,
+      textTransform: "uppercase",
+      marginBottom: 2,
+    },
+    metaValue: {
+      fontSize: 8.5,
+      fontWeight: 600,
+      color: theme.ink,
+      lineHeight: 1.3,
+    },
+    body: {
+      paddingHorizontal: theme.padX,
+    },
+    locationBlock: {
+      marginBottom: theme.sectionGap,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      backgroundColor: theme.wash,
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: theme.rule,
+    },
+    locationLabel: {
+      fontSize: 7,
+      fontWeight: 800,
+      color: theme.brand,
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+      marginBottom: 2,
+    },
+    locationName: {
+      fontSize: 12,
+      fontWeight: 800,
+      color: theme.ink,
+      marginBottom: 2,
+    },
+    locationAddress: {
+      fontSize: 9,
+      fontWeight: 600,
+      color: theme.muted,
+    },
+    section: {
+      marginBottom: theme.sectionGap,
+    },
+    sectionHead: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      gap: 6,
+      marginBottom: 3,
+    },
+    sectionIndex: {
+      fontSize: 8,
+      fontWeight: 800,
+      color: theme.brand,
+      letterSpacing: 0.3,
+    },
+    sectionTitle: {
+      fontSize: 11,
+      fontWeight: 800,
+      color: theme.ink,
+      letterSpacing: -0.15,
+    },
+    sectionRule: {
+      width: theme.sectionRuleWidth,
+      height: 2,
+      marginBottom: 7,
+      borderRadius: 1,
+      backgroundColor: theme.sectionRule,
+    },
+    subsectionTitle: {
+      fontSize: 9,
+      fontWeight: 800,
+      color: theme.ink,
+      marginBottom: 5,
+      marginTop: 1,
+    },
+    paragraph: {
+      marginBottom: 3,
+      color: theme.ink,
+      fontWeight: 600,
+      fontSize: 9,
+    },
+    notes: {
+      fontSize: 9,
+      whiteSpace: "pre-wrap",
+      color: theme.ink,
+      lineHeight: 1.4,
+      fontWeight: 600,
+    },
+    ruleGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+    },
+    ruleCard: {
+      width: "48.8%",
+      paddingVertical: 6,
+      paddingHorizontal: 8,
+      backgroundColor: theme.wash,
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: theme.rule,
+    },
+    ruleLabel: {
+      fontSize: 7,
+      fontWeight: 800,
+      color: theme.brand,
+      letterSpacing: 0.6,
+      textTransform: "uppercase",
+      marginBottom: 2,
+    },
+    ruleValue: {
+      fontSize: 9,
+      fontWeight: 600,
+      color: theme.ink,
+      lineHeight: 1.3,
+    },
+    teamGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+    },
+    teamCol: {
+      width: "50%",
+      paddingRight: 8,
+    },
+    teamRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginBottom: 3,
+    },
+    teamIndex: {
+      width: 14,
+      fontSize: 7.5,
+      fontWeight: 800,
+      color: theme.brand,
+    },
+    teamName: {
+      flex: 1,
+      fontSize: 9,
+      fontWeight: 600,
+      color: theme.ink,
+    },
+    table: {
+      borderWidth: 1,
+      borderColor: theme.rule,
+      borderRadius: 4,
+      overflow: "hidden",
+      marginBottom: 8,
+    },
+    tableSubheader: {
+      flexDirection: "row",
+      paddingVertical: 4,
+      paddingHorizontal: 7,
+      fontWeight: 800,
+      fontSize: 7.5,
+      color: theme.brand,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.rule,
+      backgroundColor: theme.washDeep,
+    },
+    tableHeader: {
+      flexDirection: "row",
+      paddingVertical: 5,
+      paddingHorizontal: 7,
+      fontWeight: 800,
+      fontSize: 7.5,
+      color: theme.tableHeaderFg,
+      letterSpacing: 0.25,
+      backgroundColor: theme.tableHeaderBg,
+    },
+    tableRow: {
+      flexDirection: "row",
+      paddingVertical: 4,
+      paddingHorizontal: 7,
+      fontSize: 8.5,
+      fontWeight: 600,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.rule,
+    },
+    tableRowAlt: {
+      backgroundColor: theme.wash,
+    },
+    colSeed: { width: "12%" },
+    colTeam: { width: "88%" },
+    colTime: { width: "13%" },
+    colCourt: { width: "20%" },
+    colRound: { width: "15%" },
+    colMatch: { width: "52%" },
+    emptyState: {
+      fontSize: 9,
+      color: theme.muted,
+      fontWeight: 600,
+      padding: 10,
+      backgroundColor: theme.wash,
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: theme.rule,
+    },
+    footer: {
+      position: "absolute",
+      bottom: 18,
+      left: theme.padX,
+      right: theme.padX,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      fontSize: 7,
+      color: theme.muted,
+      fontWeight: 600,
+      borderTopWidth: 1,
+      borderTopColor: theme.rule,
+      paddingTop: 6,
+    },
+    footerBrandRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+    },
+    footerBrand: {
+      fontWeight: 800,
+      fontSize: 8,
+      color: theme.brand,
+      letterSpacing: -0.2,
+    },
+    footerMeta: {
+      fontSize: 6.5,
+      color: theme.muted,
+      marginTop: 1,
+    },
+    pageNum: {
+      fontSize: 7.5,
+      fontWeight: 800,
+      color: theme.brand,
+    },
+    poolLabel: {
+      fontSize: 8.5,
+      fontWeight: 800,
+      color: theme.brand,
+      marginBottom: 4,
+      letterSpacing: 0.15,
+    },
+  });
+}
+
+let sectionCounter = 0;
+
+function resetSectionCounter() {
+  sectionCounter = 0;
+}
+
+function nextSectionIndex() {
+  sectionCounter += 1;
+  return String(sectionCounter).padStart(2, "0");
+}
+
+function CourtMark({
+  size = 14,
+  onDark = false,
+}: {
+  size?: number;
+  onDark?: boolean;
+}) {
+  const { theme } = usePacketTheme();
+  const colors = {
+    court: onDark ? WHITE : theme.brand === COURT ? COURT : theme.brand,
+    net: NET,
+  };
+  return (
+    <Svg viewBox={COURT_SYMBOL.viewBox} width={size} height={size * 0.82}>
+      {COURT_SYMBOL.strokes.map((s) => (
+        <Path
+          key={s.d}
+          d={s.d}
+          stroke={colors[s.ink]}
+          strokeWidth={s.width}
+          fill="none"
+        />
+      ))}
+    </Svg>
+  );
+}
+
+/** Keep a section on one page when it fits; otherwise start on the next page. */
 function Section({
   title,
-  accent,
   children,
+  keepTogether = true,
 }: {
   title: string;
-  accent: string;
   children: ReactNode;
+  keepTogether?: boolean;
 }) {
+  const { theme, S } = usePacketTheme();
+  const index = nextSectionIndex();
   return (
-    <View style={S.section}>
-      <Text style={[S.sectionTitle, { borderBottomColor: accent }]}>
-        {title}
-      </Text>
+    <View style={S.section} wrap={!keepTogether} minPresenceAhead={48}>
+      <View style={S.sectionHead}>
+        {theme.numberedSections ? (
+          <Text style={S.sectionIndex}>{index}</Text>
+        ) : null}
+        <Text style={S.sectionTitle}>{title}</Text>
+      </View>
+      <View style={S.sectionRule} />
       {children}
     </View>
   );
 }
 
-function Bullet({ accent, children }: { accent: string; children: ReactNode }) {
+function RuleCard({ label, value }: { label: string; value: string }) {
+  const { S } = usePacketTheme();
   return (
-    <View style={S.bullet}>
-      <Text style={[S.bulletDot, { color: accent }]}>•</Text>
-      <Text style={S.bulletText}>{children}</Text>
+    <View style={S.ruleCard}>
+      <Text style={S.ruleLabel}>{label}</Text>
+      <Text style={S.ruleValue}>{value}</Text>
     </View>
   );
 }
 
 function LocationSection({ data }: { data: PacketData }) {
+  const { S } = usePacketTheme();
   return (
-    <View style={S.locationBlock}>
+    <View style={S.locationBlock} wrap={false}>
       <Text style={S.locationLabel}>Venue</Text>
       <Text style={S.locationName}>{data.location}</Text>
       {data.address ? (
@@ -298,6 +485,7 @@ function LocationSection({ data }: { data: PacketData }) {
 }
 
 function RegisteredTeams({ teams }: { teams: PacketData["registeredTeams"] }) {
+  const { S } = usePacketTheme();
   const midpoint = Math.ceil(teams.length / 2);
   const columns = [teams.slice(0, midpoint), teams.slice(midpoint)];
 
@@ -305,20 +493,27 @@ function RegisteredTeams({ teams }: { teams: PacketData["registeredTeams"] }) {
     <View style={S.teamGrid}>
       {columns.map((col, colIndex) => (
         <View key={colIndex} style={S.teamCol}>
-          {col.map((team) => (
-            <Text key={team.name} style={S.teamRow}>
-              {team.name}
-            </Text>
-          ))}
+          {col.map((team, i) => {
+            const n = colIndex === 0 ? i + 1 : midpoint + i + 1;
+            return (
+              <View key={team.name} style={S.teamRow}>
+                <Text style={S.teamIndex}>
+                  {String(n).padStart(2, "0")}
+                </Text>
+                <Text style={S.teamName}>{team.name}</Text>
+              </View>
+            );
+          })}
         </View>
       ))}
     </View>
   );
 }
 
-function SeedingTableHeader({ accent }: { accent: string }) {
+function SeedingTableHeader() {
+  const { S } = usePacketTheme();
   return (
-    <View style={[S.tableHeader, { backgroundColor: accent }]}>
+    <View style={S.tableHeader}>
       <Text style={S.colSeed}>Seed</Text>
       <Text style={S.colTeam}>Team</Text>
     </View>
@@ -326,17 +521,16 @@ function SeedingTableHeader({ accent }: { accent: string }) {
 }
 
 function PoolSeedingsSection({ data }: { data: PacketData }) {
+  const { S } = usePacketTheme();
   if (data.poolSeedings.length === 0) return null;
 
-  const accent = data.accentColor;
-
   return (
-    <Section title="Pool seedings" accent={accent}>
+    <Section title="Pool seedings" keepTogether={false}>
       {data.poolSeedings.map((pool) => (
-        <View key={pool.poolName} style={{ marginBottom: 14 }}>
+        <View key={pool.poolName} style={{ marginBottom: 10 }} wrap={false}>
           <Text style={S.subsectionTitle}>{pool.poolName}</Text>
           <View style={S.table}>
-            <SeedingTableHeader accent={accent} />
+            <SeedingTableHeader />
             {pool.teams.map((team, i) => (
               <View
                 key={`${pool.poolName}-${team.seed}`}
@@ -403,20 +597,19 @@ function attachGlobalRowIndices(
 
 function PoolScheduleTable({
   rows,
-  accent,
   timeZone,
 }: {
   rows: PacketPoolScheduleRow[];
-  accent: string;
   timeZone: string;
 }) {
+  const { S } = usePacketTheme();
   const groups = attachGlobalRowIndices(
     groupPoolScheduleByTime(rows, timeZone)
   );
 
   return (
-    <View style={S.table}>
-      <View style={[S.tableHeader, { backgroundColor: accent }]}>
+    <View style={S.table} wrap={false}>
+      <View style={S.tableHeader}>
         <Text style={S.colTime}>Time</Text>
         <Text style={S.colCourt}>Court</Text>
         <Text style={S.colRound}>Round</Text>
@@ -464,16 +657,15 @@ function PoolScheduleTable({
 
 function BracketScheduleTable({
   rows,
-  accent,
   timeZone,
 }: {
   rows: PacketBracketScheduleRow[];
-  accent: string;
   timeZone: string;
 }) {
+  const { S } = usePacketTheme();
   return (
-    <View style={S.table}>
-      <View style={[S.tableHeader, { backgroundColor: accent }]}>
+    <View style={S.table} wrap={false}>
+      <View style={S.tableHeader}>
         <Text style={S.colTime}>Time</Text>
         <Text style={S.colCourt}>Court</Text>
         <Text style={S.colRound}>Round</Text>
@@ -506,13 +698,13 @@ function BracketScheduleTable({
 }
 
 function ScheduleSection({ data }: { data: PacketData }) {
-  const accent = data.accentColor;
+  const { S } = usePacketTheme();
   const hasPool = data.poolSchedule.length > 0;
   const hasBracket = data.bracketSchedule.length > 0;
 
   if (!hasPool && !hasBracket) {
     return (
-      <Section title="Match schedule" accent={accent}>
+      <Section title="Match schedule">
         <Text style={S.emptyState}>
           Schedule will be published on brac-t.com — check the live event page
           for updates.
@@ -524,40 +716,26 @@ function ScheduleSection({ data }: { data: PacketData }) {
   const poolNames = [...new Set(data.poolSchedule.map((r) => r.poolName))];
 
   return (
-    <Section title="Match schedule" accent={accent}>
+    <Section title="Match schedule" keepTogether={false}>
       {hasPool ? (
-        <View style={{ marginBottom: hasBracket ? 16 : 0 }}>
+        <View style={{ marginBottom: hasBracket ? 12 : 0 }}>
           <Text style={S.subsectionTitle}>Pool play</Text>
           {poolNames.map((poolName) => {
             const rows = data.poolSchedule.filter((r) => r.poolName === poolName);
             return (
-              <View key={poolName} style={{ marginBottom: 12 }}>
-                <Text
-                  style={{
-                    fontSize: 9,
-                    fontFamily: "Helvetica-Bold",
-                    color: MUTED,
-                    marginBottom: 6,
-                  }}
-                >
-                  {poolName}
-                </Text>
-                <PoolScheduleTable
-                  rows={rows}
-                  accent={accent}
-                  timeZone={data.timeZone}
-                />
+              <View key={poolName} style={{ marginBottom: 8 }} wrap={false}>
+                <Text style={S.poolLabel}>{poolName}</Text>
+                <PoolScheduleTable rows={rows} timeZone={data.timeZone} />
               </View>
             );
           })}
         </View>
       ) : null}
       {hasBracket ? (
-        <View>
+        <View wrap={false}>
           <Text style={S.subsectionTitle}>Bracket play</Text>
           <BracketScheduleTable
             rows={data.bracketSchedule}
-            accent={accent}
             timeZone={data.timeZone}
           />
         </View>
@@ -567,6 +745,7 @@ function ScheduleSection({ data }: { data: PacketData }) {
 }
 
 function CourtsSection({ data }: { data: PacketData }) {
+  const { S } = usePacketTheme();
   const hasDetails = data.courts.some(
     (c) => Boolean(c.location) || Boolean(c.directions)
   );
@@ -576,20 +755,12 @@ function CourtsSection({ data }: { data: PacketData }) {
   const showGroupHeadings = groups.some((g) => g.location !== null);
 
   return (
-    <Section title="Courts & directions" accent={data.accentColor}>
-      <View style={{ gap: 8 }}>
+    <Section title="Courts & directions">
+      <View style={{ gap: 6 }}>
         {groups.map((group) => (
-          <View key={group.location ?? "__other"} style={{ gap: 4 }}>
+          <View key={group.location ?? "__other"} style={{ gap: 3 }}>
             {showGroupHeadings ? (
-              <Text
-                style={{
-                  fontSize: 9,
-                  fontFamily: "Helvetica-Bold",
-                  color: MUTED,
-                  textTransform: "uppercase",
-                  letterSpacing: 0.4,
-                }}
-              >
+              <Text style={S.poolLabel}>
                 {group.location ?? "Other courts"}
               </Text>
             ) : null}
@@ -599,17 +770,31 @@ function CourtsSection({ data }: { data: PacketData }) {
                 style={{
                   paddingVertical: 5,
                   paddingHorizontal: 8,
-                  backgroundColor: SURFACE,
+                  backgroundColor: S.locationBlock.backgroundColor,
                   borderRadius: 4,
-                  borderWidth: 0.5,
-                  borderColor: BORDER,
+                  borderWidth: 1,
+                  borderColor: S.locationBlock.borderColor,
                 }}
               >
-                <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: INK }}>
+                <Text
+                  style={{
+                    fontSize: 9,
+                    fontWeight: 800,
+                    color: S.locationName.color,
+                  }}
+                >
                   {court.name}
                 </Text>
                 {court.directions ? (
-                  <Text style={{ fontSize: 8.5, color: MUTED, marginTop: 2, lineHeight: 1.35 }}>
+                  <Text
+                    style={{
+                      fontSize: 8,
+                      fontWeight: 600,
+                      color: S.locationAddress.color,
+                      marginTop: 1,
+                      lineHeight: 1.3,
+                    }}
+                  >
                     {court.directions}
                   </Text>
                 ) : null}
@@ -622,132 +807,170 @@ function CourtsSection({ data }: { data: PacketData }) {
   );
 }
 
-export function TournamentPacketDocument({ data }: { data: PacketData }) {
-  const accent = data.accentColor;
+function PacketHeader({ data }: { data: PacketData }) {
+  const { theme, S } = usePacketTheme();
+  const onDark = theme.headerMode === "band";
 
   return (
-    <Document title={`${data.name} — Tournament Packet`} author="brackt">
-      <Page size="LETTER" style={S.page} wrap>
-        <View
-          fixed
-          render={({ pageNumber }) =>
-            pageNumber > 1 ? (
-              <View style={{ height: CONTINUATION_TOP, width: "100%" }} />
-            ) : null
-          }
-        />
-
-        <View style={[S.header, { backgroundColor: accent }]}>
-          <Text style={S.headerDate}>{data.dateDisplay}</Text>
-          <Text style={S.headerTitle}>{data.name}</Text>
-          {data.hostSchoolName ? (
-            <Text style={S.headerSchool}>{data.hostSchoolName}</Text>
+    <View style={S.header}>
+      <View style={S.headerEyebrowRow}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+          {theme.showCourtMarkInHeader ? (
+            <CourtMark size={14} onDark={onDark} />
           ) : null}
-          <View style={[S.headerMetaStrip, { backgroundColor: INK, opacity: 0.22 }]}>
-            <Text style={S.headerMeta}>
-              <Text style={S.headerMetaStrong}>Organizer: </Text>
-              {data.organizerName}
-            </Text>
-            <Text style={S.headerMeta}>
-              <Text style={S.headerMetaStrong}>Live event: </Text>
-              {data.liveUrl}
-            </Text>
-          </View>
+          <Text style={S.headerEyebrow}>Tournament packet</Text>
         </View>
+        <Text style={S.headerDate}>{data.dateDisplay}</Text>
+      </View>
+      <Text style={S.headerTitle}>{data.name}</Text>
+      {data.hostSchoolName ? (
+        <Text style={S.headerSchool}>{data.hostSchoolName}</Text>
+      ) : (
+        <View style={{ marginBottom: theme.headerMode === "minimal" ? 6 : 10 }} />
+      )}
+      {theme.showNetRule ? <View style={S.headerNetRule} /> : null}
+      {theme.headerMode === "minimal" ? (
+        <View style={S.headerAccentRule} />
+      ) : null}
+    </View>
+  );
+}
 
-        <View style={S.body}>
-          <LocationSection data={data} />
-          <CourtsSection data={data} />
+export function TournamentPacketDocument({ data }: { data: PacketData }) {
+  ensurePacketFonts();
+  resetSectionCounter();
+  const theme = resolvePacketTheme(data.templateId, data.accentColor);
+  const S = buildPacketStyles(theme);
+  const scoringLine = `Sets start ${data.poolRules.setStartingScore}–${data.poolRules.setStartingScore}, play to ${data.poolRules.setTargetScore}${
+    data.poolRules.matchFormat === "two_with_tiebreak"
+      ? ` (tiebreak to ${data.poolRules.tiebreakTargetScore})`
+      : ""
+  }`;
 
-          {data.description ? (
-            <Section title="Event overview" accent={accent}>
-              <Text style={S.notes}>{data.description}</Text>
-            </Section>
-          ) : null}
+  return (
+    <ThemeCtx.Provider value={{ theme, S }}>
+      <Document title={`${data.name} — Tournament Packet`} author="brackt">
+        <Page size="LETTER" style={S.page} wrap>
+          <View
+            fixed
+            render={({ pageNumber }) =>
+              pageNumber > 1 ? (
+                <View style={{ height: theme.continuationTop, width: "100%" }} />
+              ) : null
+            }
+          />
 
-          {data.registeredTeams.length > 0 ? (
-            <Section
-              title={`Registered teams (${data.registeredTeams.length})`}
-              accent={accent}
-            >
-              <RegisteredTeams teams={data.registeredTeams} />
-            </Section>
-          ) : null}
+          <PacketHeader data={data} />
 
-          {data.packetNotes ? (
-            <Section title="Logistics & day-of information" accent={accent}>
-              <Text style={S.notes}>{data.packetNotes}</Text>
-            </Section>
-          ) : null}
-
-          {data.paymentInstructions ? (
-            <Section title="Entry fees & payment" accent={accent}>
-              <Text style={S.notes}>{data.paymentInstructions}</Text>
-            </Section>
-          ) : null}
-
-          <Section title="Competition rules — pool play" accent={accent}>
-            <View style={S.bulletList}>
-              <Bullet accent={accent}>Format: {data.playFormatLabel}</Bullet>
-              <Bullet accent={accent}>
-                Match format: {data.poolRules.matchFormatLabel}
-              </Bullet>
-              <Bullet accent={accent}>
-                Pool sets start at {data.poolRules.setStartingScore}–
-                {data.poolRules.setStartingScore}, play to{" "}
-                {data.poolRules.setTargetScore}
-                {data.poolRules.matchFormat === "two_with_tiebreak"
-                  ? ` (tiebreak to ${data.poolRules.tiebreakTargetScore})`
-                  : ""}
-              </Bullet>
-              <Bullet accent={accent}>
-                Warmup: {data.poolRules.warmupFormatLabel}
-              </Bullet>
+          <View style={S.metaBand} wrap={false}>
+            <View style={S.metaCol}>
+              <Text style={S.metaLabel}>Organizer</Text>
+              <Text style={S.metaValue}>{data.organizerName}</Text>
             </View>
-            {data.poolRules.tiebreakCriteria.length > 0 ? (
-              <Text style={[S.paragraph, { marginTop: 8, fontSize: 9.5 }]}>
-                Pool standings tiebreaks (in order):{" "}
-                {data.poolRules.tiebreakCriteria.join(" → ")}
-              </Text>
-            ) : null}
-          </Section>
-
-          {data.bracketRules ? (
-            <Section title="Competition rules — bracket play" accent={accent}>
-              <Text style={S.paragraph}>{data.bracketRules.summary}</Text>
-              <View style={[S.bulletList, { marginTop: 8 }]}>
-                <Bullet accent={accent}>
-                  Match format: {data.poolRules.matchFormatLabel} (same as pool
-                  play)
-                </Bullet>
-                <Bullet accent={accent}>
-                  Warmup: {data.poolRules.warmupFormatLabel}
-                </Bullet>
-              </View>
-            </Section>
-          ) : null}
-
-          <PoolSeedingsSection data={data} />
-          <ScheduleSection data={data} />
-        </View>
-
-        <View style={[S.footer, { borderTopColor: BORDER }]} fixed>
-          <View>
-            <Text style={[S.footerBrand, { color: accent }]}>brac-t.com</Text>
-            <Text>
-              Generated {formatPacketGeneratedAt(data.generatedAt, data.timeZone)} · Rules and
-              schedule reflect settings at generation time.
-            </Text>
+            <View style={S.metaCol}>
+              <Text style={S.metaLabel}>Live event</Text>
+              <Text style={S.metaValue}>{data.liveUrl}</Text>
+            </View>
           </View>
-          <Text>{data.liveUrl}</Text>
-        </View>
-      </Page>
 
-      <BracketStructurePages
-        brackets={data.bracketStructures}
-        accent={accent}
-        tournamentName={data.name}
-      />
-    </Document>
+          <View style={S.body}>
+            <LocationSection data={data} />
+            <CourtsSection data={data} />
+
+            {data.description ? (
+              <Section title="Event overview">
+                <Text style={S.notes}>{data.description}</Text>
+              </Section>
+            ) : null}
+
+            {data.registeredTeams.length > 0 ? (
+              <Section
+                title={`Registered teams (${data.registeredTeams.length})`}
+              >
+                <RegisteredTeams teams={data.registeredTeams} />
+              </Section>
+            ) : null}
+
+            {data.packetNotes ? (
+              <Section title="Logistics & day-of" keepTogether={false}>
+                <Text style={S.notes}>{data.packetNotes}</Text>
+              </Section>
+            ) : null}
+
+            {data.paymentInstructions ? (
+              <Section title="Entry fees & payment">
+                <Text style={S.notes}>{data.paymentInstructions}</Text>
+              </Section>
+            ) : null}
+
+            <Section title="Pool play rules">
+              <View style={S.ruleGrid}>
+                <RuleCard label="Format" value={data.playFormatLabel} />
+                <RuleCard
+                  label="Match format"
+                  value={data.poolRules.matchFormatLabel}
+                />
+                <RuleCard label="Scoring" value={scoringLine} />
+                <RuleCard
+                  label="Warmup"
+                  value={data.poolRules.warmupFormatLabel}
+                />
+              </View>
+              {data.poolRules.tiebreakCriteria.length > 0 ? (
+                <Text style={[S.paragraph, { marginTop: 7, fontSize: 8.5 }]}>
+                  Standings tiebreaks:{" "}
+                  {data.poolRules.tiebreakCriteria.join(" → ")}
+                </Text>
+              ) : null}
+            </Section>
+
+            {data.bracketRules ? (
+              <Section title="Bracket play rules">
+                <Text style={S.paragraph}>{data.bracketRules.summary}</Text>
+                <View style={[S.ruleGrid, { marginTop: 6 }]}>
+                  <RuleCard
+                    label="Match format"
+                    value={`${data.poolRules.matchFormatLabel} (same as pool)`}
+                  />
+                  <RuleCard
+                    label="Warmup"
+                    value={data.poolRules.warmupFormatLabel}
+                  />
+                </View>
+              </Section>
+            ) : null}
+
+            <PoolSeedingsSection data={data} />
+            <ScheduleSection data={data} />
+          </View>
+
+          <View style={S.footer} fixed>
+            <View style={S.footerBrandRow}>
+              <CourtMark size={12} />
+              <View>
+                <Text style={S.footerBrand}>brackt</Text>
+                <Text style={S.footerMeta}>
+                  Generated{" "}
+                  {formatPacketGeneratedAt(data.generatedAt, data.timeZone)}
+                </Text>
+              </View>
+            </View>
+            <Text
+              style={S.pageNum}
+              render={({ pageNumber, totalPages }) =>
+                `${pageNumber} / ${totalPages}`
+              }
+            />
+          </View>
+        </Page>
+
+        <BracketStructurePages
+          brackets={data.bracketStructures}
+          accent={theme.accent}
+          tournamentName={data.name}
+          templateId={theme.id}
+        />
+      </Document>
+    </ThemeCtx.Provider>
   );
 }

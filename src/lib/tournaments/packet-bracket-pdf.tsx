@@ -18,21 +18,32 @@
 
 import { Page, Text, View, Svg, Line, StyleSheet } from "@react-pdf/renderer";
 import type { PacketBracketStructure } from "@/lib/tournaments/packet-bracket-tree";
-
-const INK = "#1E293B";
-const MUTED = "#64748B";
-const LINE_COLOR = "#94A3B8";
-const BORDER = "#E2E8F0";
+import {
+  COURT,
+  FONT,
+  INK,
+  MUTED,
+  NET,
+  PAPER,
+  RULE,
+  WASH,
+  WHITE,
+  ensurePacketFonts,
+} from "@/lib/tournaments/packet-pdf-theme";
+import {
+  parsePacketTemplateId,
+  type PacketTemplateId,
+} from "@/lib/tournaments/packet-pdf-templates";
 
 const PAGE_PADDING = 40;
-const FOOTER_HEIGHT = 48;
+const FOOTER_HEIGHT = 52;
 const ROUND_LABEL_HEIGHT = 18;
 
 /** Usable space on a letter page for the diagram. */
 const MAX_DIAGRAM_HEIGHT = 640;
 const MAX_DIAGRAM_WIDTH = 532;
 
-const STROKE = 1;
+const STROKE = 1.25;
 const CONNECTOR = 16;
 const TEAM_LINE = 20;
 
@@ -90,30 +101,54 @@ function computeBracketMetrics(
 
 const S = StyleSheet.create({
   page: {
-    paddingTop: PAGE_PADDING,
+    paddingTop: 0,
     paddingBottom: FOOTER_HEIGHT,
-    paddingHorizontal: PAGE_PADDING,
-    fontFamily: "Helvetica",
+    paddingHorizontal: 0,
+    fontFamily: FONT,
+    fontWeight: 600,
     color: INK,
+    backgroundColor: PAPER,
   },
   pageHeader: {
-    marginBottom: 14,
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: BORDER,
+    paddingTop: 28,
+    paddingBottom: 0,
+    paddingHorizontal: PAGE_PADDING,
+    backgroundColor: COURT,
+    marginBottom: 18,
   },
   tournamentName: {
     fontSize: 8,
-    color: MUTED,
-    marginBottom: 3,
+    fontWeight: 800,
+    color: WHITE,
+    letterSpacing: 1.1,
+    textTransform: "uppercase",
+    opacity: 0.9,
+    marginBottom: 8,
   },
   bracketTitle: {
-    fontSize: 14,
-    fontFamily: "Helvetica-Bold",
+    fontSize: 22,
+    fontWeight: 800,
+    color: WHITE,
+    letterSpacing: -0.4,
+    marginBottom: 14,
+  },
+  headerNetRule: {
+    height: 3,
+    backgroundColor: NET,
+    marginHorizontal: -PAGE_PADDING,
+  },
+  diagramArea: {
+    paddingHorizontal: PAGE_PADDING,
+    flex: 1,
   },
   diagramWrap: {
     flex: 1,
     justifyContent: "center",
+    padding: 12,
+    backgroundColor: WASH,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: RULE,
   },
   diagramRow: {
     flexDirection: "row",
@@ -124,10 +159,10 @@ const S = StyleSheet.create({
   },
   roundLabel: {
     fontSize: 7,
-    fontFamily: "Helvetica-Bold",
-    color: MUTED,
+    fontWeight: 800,
+    color: COURT,
     textTransform: "uppercase",
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
     textAlign: "center",
     height: ROUND_LABEL_HEIGHT,
     marginBottom: 4,
@@ -143,23 +178,34 @@ const S = StyleSheet.create({
   },
   teamName: {
     fontSize: 7.5,
+    fontWeight: 600,
     color: INK,
   },
   teamNameMuted: {
     fontSize: 7.5,
+    fontWeight: 600,
     color: MUTED,
-    fontStyle: "italic",
   },
   footer: {
     position: "absolute",
-    bottom: 24,
+    bottom: 22,
     left: PAGE_PADDING,
     right: PAGE_PADDING,
-    fontSize: 7,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    fontSize: 7.5,
+    fontWeight: 600,
     color: MUTED,
-    borderTopWidth: 0.5,
-    borderTopColor: BORDER,
-    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: RULE,
+    paddingTop: 8,
+  },
+  footerBrand: {
+    fontWeight: 800,
+    fontSize: 8,
+    color: COURT,
+    letterSpacing: -0.2,
   },
 });
 
@@ -169,27 +215,25 @@ function BracketMatchCell({
   metrics,
   showAdvance,
   isLastRound,
+  strokeColor,
 }: {
   match: PacketBracketStructure["rounds"][number]["matches"][number];
   blockHeight: number;
   metrics: BracketMetrics;
   showAdvance: boolean;
   isLastRound: boolean;
+  strokeColor: string;
 }) {
   const { slotWidth, connector, matchWidth, teamLine } = metrics;
   const teamABottom = blockHeight * 0.25;
   const teamBBottom = blockHeight * 0.75;
   const midY = blockHeight * 0.5;
-  const strokeColor = LINE_COLOR;
   const advanceWidth = isLastRound ? connector : connector * 2;
 
   if (match.isBye) {
     return (
       <View
-        style={[
-          S.matchCell,
-          { height: blockHeight, width: matchWidth },
-        ]}
+        style={[S.matchCell, { height: blockHeight, width: matchWidth }]}
       >
         <Svg
           width={matchWidth}
@@ -313,7 +357,13 @@ function BracketMatchCell({
   );
 }
 
-function BracketDiagram({ bracket }: { bracket: PacketBracketStructure }) {
+function BracketDiagram({
+  bracket,
+  strokeColor,
+}: {
+  bracket: PacketBracketStructure;
+  strokeColor: string;
+}) {
   const firstRoundCount = bracket.rounds[0]?.matches.length ?? 1;
   const roundCount = bracket.rounds.length;
   const metrics = computeBracketMetrics(firstRoundCount, roundCount);
@@ -329,7 +379,10 @@ function BracketDiagram({ bracket }: { bracket: PacketBracketStructure }) {
           return (
             <View
               key={round.roundNumber}
-              style={[S.roundColumn, { width: matchWidth, height: bracketHeight + ROUND_LABEL_HEIGHT }]}
+              style={[
+                S.roundColumn,
+                { width: matchWidth, height: bracketHeight + ROUND_LABEL_HEIGHT },
+              ]}
             >
               <Text style={S.roundLabel}>{round.label}</Text>
               {round.matches.map((match) => (
@@ -340,6 +393,7 @@ function BracketDiagram({ bracket }: { bracket: PacketBracketStructure }) {
                   metrics={metrics}
                   showAdvance={!isLastRound}
                   isLastRound={isLastRound}
+                  strokeColor={strokeColor}
                 />
               ))}
             </View>
@@ -354,27 +408,74 @@ export function BracketStructurePages({
   brackets,
   accent,
   tournamentName,
+  templateId,
 }: {
   brackets: PacketBracketStructure[];
   accent: string;
   tournamentName: string;
+  templateId?: PacketTemplateId;
 }) {
   if (brackets.length === 0) return null;
+  ensurePacketFonts();
+  const template = parsePacketTemplateId(templateId);
+  const stroke = accent || COURT;
+  const bandHeader = template !== "clean_sheet";
+  const headerBg = template === "match_day" ? stroke : COURT;
+  const headerFg = bandHeader ? WHITE : INK;
 
   return (
     <>
       {brackets.map((bracket) => (
         <Page key={bracket.name} size="LETTER" style={S.page} wrap={false}>
-          <View style={[S.pageHeader, { borderBottomColor: accent }]}>
-            <Text style={S.tournamentName}>{tournamentName}</Text>
-            <Text style={[S.bracketTitle, { color: accent }]}>
+          <View
+            style={[
+              S.pageHeader,
+              bandHeader
+                ? { backgroundColor: headerBg }
+                : {
+                    backgroundColor: PAPER,
+                    borderBottomWidth: 1,
+                    borderBottomColor: RULE,
+                    marginBottom: 14,
+                  },
+            ]}
+          >
+            <Text style={[S.tournamentName, { color: headerFg }]}>
+              {tournamentName}
+            </Text>
+            <Text style={[S.bracketTitle, { color: headerFg }]}>
               {bracket.name}
             </Text>
+            {template === "center_court" ? (
+              <View style={S.headerNetRule} />
+            ) : template === "clean_sheet" ? (
+              <View
+                style={{
+                  height: 2,
+                  width: 48,
+                  backgroundColor: stroke,
+                  marginTop: 4,
+                  borderRadius: 1,
+                }}
+              />
+            ) : null}
           </View>
-          <BracketDiagram bracket={bracket} />
-          <Text style={S.footer} fixed>
-            Bracket structure · Teams shown reflect seeding at packet generation
-          </Text>
+          <View style={S.diagramArea}>
+            <BracketDiagram bracket={bracket} strokeColor={stroke} />
+          </View>
+          <View style={S.footer} fixed>
+            <Text
+              style={[
+                S.footerBrand,
+                { color: bandHeader ? headerBg : INK },
+              ]}
+            >
+              brackt
+            </Text>
+            <Text>
+              Bracket structure · Seeding at packet generation
+            </Text>
+          </View>
         </Page>
       ))}
     </>

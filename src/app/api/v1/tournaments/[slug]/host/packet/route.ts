@@ -43,13 +43,28 @@ export const PATCH = apiHandler(async (request: Request, context: RouteContext) 
     unknown
   > | null;
   if (!body) throw badRequest("Invalid packet payload.");
-  const input: { notes?: string; accentColor?: string | null } = {};
+  const input: {
+    notes?: string;
+    accentColor?: string | null;
+    template?: "center_court" | "match_day" | "clean_sheet";
+  } = {};
   if (typeof body.notes === "string") input.notes = body.notes;
   if (body.accentColor === null || typeof body.accentColor === "string") {
     input.accentColor = body.accentColor;
   }
-  if (input.notes === undefined && input.accentColor === undefined) {
-    throw badRequest("Provide notes and/or accentColor.");
+  if (
+    body.template === "center_court" ||
+    body.template === "match_day" ||
+    body.template === "clean_sheet"
+  ) {
+    input.template = body.template;
+  }
+  if (
+    input.notes === undefined &&
+    input.accentColor === undefined &&
+    input.template === undefined
+  ) {
+    throw badRequest("Provide notes, accentColor, and/or template.");
   }
   return jsonSuccess(await updateTournamentPacketForHost(slug, user, input));
 });
