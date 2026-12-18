@@ -20,14 +20,13 @@
 
 import { useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, DollarSign } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -58,6 +57,7 @@ type TeamPaymentSection = {
   registrationId: string;
   teamId: string;
   teamName: string;
+  schoolLabel: string | null;
   payment: RegistrationPaymentRow;
 };
 
@@ -69,6 +69,13 @@ const PAYMENT_METHODS: RegistrationPaymentMethod[] = [
   "cash",
   "other",
 ];
+
+function teamTitle(team: TeamPaymentSection): string {
+  if (team.schoolLabel?.trim()) {
+    return `${team.teamName} (${team.schoolLabel.trim()})`;
+  }
+  return team.teamName;
+}
 
 export function TeamPaymentPanel({
   settings,
@@ -110,7 +117,7 @@ export function TeamPaymentPanel({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {instructions ? (
         <Card>
           <CardHeader className="pb-2">
@@ -142,122 +149,50 @@ export function TeamPaymentPanel({
         const settled =
           team.payment.status === "confirmed" ||
           team.payment.status === "waived";
+        const showHostActions = isOrganizer && (canConfirm || canWaive);
 
         return (
-          <Card key={team.registrationId}>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <DollarSign className="h-4 w-4" />
-                {team.teamName}
-              </CardTitle>
-              <CardDescription>
-                {formatFeeCents(team.payment.amountCents)} ·{" "}
-                <span
-                  className={cn(
-                    settled
-                      ? "text-muted-foreground"
-                      : team.payment.status === "submitted"
-                        ? "text-amber-700 dark:text-amber-400"
-                        : "text-foreground"
-                  )}
-                >
-                  {paymentStatusLabel(team.payment.status)}
-                </span>
-                {team.payment.submittedMethod ? (
-                  <>
-                    {" "}
-                    · {paymentMethodLabel(team.payment.submittedMethod)}
-                  </>
-                ) : null}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {team.payment.submittedNote ? (
-                <p className="text-sm text-muted-foreground">
-                  Captain note: {team.payment.submittedNote}
+          <div
+            key={team.registrationId}
+            className="rounded-lg border border-border/60 bg-card px-3 py-2.5"
+          >
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium leading-tight">
+                  {teamTitle(team)}
                 </p>
-              ) : null}
-
-              {canSubmit ? (
-                <div className="space-y-3 rounded-md border border-border/80 bg-muted/20 p-3">
-                  <p className="text-sm font-medium">
-                    Mark payment as sent
-                  </p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <Label htmlFor={`method-${team.registrationId}`}>
-                        Method used
-                      </Label>
-                      <Select
-                        value={
-                          method[team.registrationId] ?? "venmo"
-                        }
-                        onValueChange={(v) => {
-                          if (typeof v === "string") {
-                            setMethod((m) => ({
-                              ...m,
-                              [team.registrationId]:
-                                v as RegistrationPaymentMethod,
-                            }));
-                          }
-                        }}
-                      >
-                        <SelectTrigger id={`method-${team.registrationId}`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {PAYMENT_METHODS.map((m) => (
-                            <SelectItem key={m} value={m}>
-                              {paymentMethodLabel(m)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor={`note-${team.registrationId}`}>
-                        Note (optional)
-                      </Label>
-                      <Input
-                        id={`note-${team.registrationId}`}
-                        placeholder="Confirmation #, date sent…"
-                        value={note[team.registrationId] ?? ""}
-                        onChange={(e) =>
-                          setNote((n) => ({
-                            ...n,
-                            [team.registrationId]: e.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={isBusy}
-                    onClick={() =>
-                      void runAction(team.registrationId, () =>
-                        captainSubmitPayment({
-                          registrationId: team.registrationId,
-                          method:
-                            method[team.registrationId] ?? "venmo",
-                          note: note[team.registrationId] ?? "",
-                        })
-                      )
-                    }
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {formatFeeCents(team.payment.amountCents)}
+                  {" · "}
+                  <span
+                    className={cn(
+                      settled
+                        ? "text-muted-foreground"
+                        : team.payment.status === "submitted"
+                          ? "text-amber-700 dark:text-amber-400"
+                          : "text-foreground"
+                    )}
                   >
-                    I&apos;ve sent payment
-                  </Button>
-                </div>
-              ) : null}
+                    {paymentStatusLabel(team.payment.status)}
+                  </span>
+                  {team.payment.submittedMethod ? (
+                    <> · {paymentMethodLabel(team.payment.submittedMethod)}</>
+                  ) : null}
+                </p>
+                {team.payment.submittedNote ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Captain note: {team.payment.submittedNote}
+                  </p>
+                ) : null}
+              </div>
 
-              {isOrganizer && (canConfirm || canWaive) ? (
-                <div className="flex flex-wrap gap-2">
+              {showHostActions ? (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                   {canConfirm ? (
                     <Button
                       type="button"
                       size="sm"
-                      variant="default"
+                      className="h-8"
                       disabled={isBusy}
                       onClick={() =>
                         void runAction(team.registrationId, () =>
@@ -274,6 +209,7 @@ export function TeamPaymentPanel({
                       type="button"
                       size="sm"
                       variant="outline"
+                      className="h-8"
                       disabled={isBusy}
                       onClick={() =>
                         void runAction(team.registrationId, () =>
@@ -286,8 +222,76 @@ export function TeamPaymentPanel({
                   ) : null}
                 </div>
               ) : null}
-            </CardContent>
-          </Card>
+            </div>
+
+            {canSubmit ? (
+              <div className="mt-3 space-y-3 rounded-md border border-border/80 bg-muted/20 p-3">
+                <p className="text-sm font-medium">Mark payment as sent</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor={`method-${team.registrationId}`}>
+                      Method used
+                    </Label>
+                    <Select
+                      value={method[team.registrationId] ?? "venmo"}
+                      onValueChange={(v) => {
+                        if (typeof v === "string") {
+                          setMethod((m) => ({
+                            ...m,
+                            [team.registrationId]:
+                              v as RegistrationPaymentMethod,
+                          }));
+                        }
+                      }}
+                    >
+                      <SelectTrigger id={`method-${team.registrationId}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PAYMENT_METHODS.map((m) => (
+                          <SelectItem key={m} value={m}>
+                            {paymentMethodLabel(m)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor={`note-${team.registrationId}`}>
+                      Note (optional)
+                    </Label>
+                    <Input
+                      id={`note-${team.registrationId}`}
+                      placeholder="Confirmation #, date sent…"
+                      value={note[team.registrationId] ?? ""}
+                      onChange={(e) =>
+                        setNote((n) => ({
+                          ...n,
+                          [team.registrationId]: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isBusy}
+                  onClick={() =>
+                    void runAction(team.registrationId, () =>
+                      captainSubmitPayment({
+                        registrationId: team.registrationId,
+                        method: method[team.registrationId] ?? "venmo",
+                        note: note[team.registrationId] ?? "",
+                      })
+                    )
+                  }
+                >
+                  I&apos;ve sent payment
+                </Button>
+              </div>
+            ) : null}
+          </div>
         );
       })}
     </div>

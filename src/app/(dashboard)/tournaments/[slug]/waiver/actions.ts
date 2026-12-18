@@ -150,6 +150,7 @@ export async function updateTournamentWaiverSettings(
       waiverAllowDigitalAck: parsed.data.allowDigitalAck,
       waiverThirdPartyUrl: thirdPartyUrl,
       waiverRequiredBeforeCheckIn: parsed.data.requiredBeforeCheckIn,
+      waiverSettingsSavedAt: new Date(),
       updatedAt: new Date(),
     })
     .where(eq(tournaments.id, tournamentId));

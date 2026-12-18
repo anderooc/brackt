@@ -18,7 +18,7 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { registrations, teams } from "@/lib/db/schema";
+import { registrations, schools, teams } from "@/lib/db/schema";
 import {
   paymentSettingsFromTournament,
   type TournamentPaymentSettings,
@@ -47,6 +47,7 @@ export async function TournamentPaymentTabPanel({
     paymentZelleHandle: string | null;
     paymentCashappHandle: string | null;
     paymentOtherInstructions: string | null;
+    paymentSettingsSavedAt?: Date | string | null;
   };
   myTeamIds: string[];
   captainTeamIds: Set<string>;
@@ -64,9 +65,12 @@ export async function TournamentPaymentTabPanel({
             registrationId: registrations.id,
             teamId: teams.id,
             teamName: teams.name,
+            schoolName: schools.name,
+            university: teams.university,
           })
           .from(registrations)
           .innerJoin(teams, eq(registrations.teamId, teams.id))
+          .leftJoin(schools, eq(teams.schoolId, schools.id))
           .where(
             isOrganizer
               ? and(
@@ -93,6 +97,7 @@ export async function TournamentPaymentTabPanel({
         registrationId: row.registrationId,
         teamId: row.teamId,
         teamName: row.teamName,
+        schoolLabel: row.schoolName ?? row.university,
         payment,
       };
     })
@@ -108,6 +113,7 @@ export async function TournamentPaymentTabPanel({
         tournamentId={tournament.id}
         canEdit={canEditOrganizerSettings}
         initialSettings={settings}
+        settingsSavedAt={tournament.paymentSettingsSavedAt ?? null}
       />
       <TeamPaymentPanel
         settings={settings}

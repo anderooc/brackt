@@ -532,6 +532,8 @@ export const tournaments = pgTable("tournaments", {
    * Defaults to center_court (brand header).
    */
   packetTemplate: text("packet_template").default("center_court").notNull(),
+  /** Set when the organizer saves Packet settings (notes / accent / template). */
+  packetSettingsSavedAt: timestamp("packet_settings_saved_at"),
   /** When true, registered teams must complete the uploaded waiver before check-in. */
   waiverEnabled: boolean("waiver_enabled").default(false).notNull(),
   waiverAllowDownloadPrint: boolean("waiver_allow_download_print")
@@ -557,6 +559,10 @@ export const tournaments = pgTable("tournaments", {
   paymentZelleHandle: text("payment_zelle_handle"),
   paymentCashappHandle: text("payment_cashapp_handle"),
   paymentOtherInstructions: text("payment_other_instructions"),
+  /** Set when the organizer saves Payment settings (fees on or explicitly off). */
+  paymentSettingsSavedAt: timestamp("payment_settings_saved_at"),
+  /** Set when the organizer saves Waiver settings (required or explicitly off). */
+  waiverSettingsSavedAt: timestamp("waiver_settings_saved_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [

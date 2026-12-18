@@ -211,6 +211,7 @@ export async function updateTournamentPaymentSettings(
       paymentZelleHandle: parsed.data.zelleHandle || null,
       paymentCashappHandle: parsed.data.cashappHandle || null,
       paymentOtherInstructions: parsed.data.otherInstructions || null,
+      paymentSettingsSavedAt: new Date(),
       updatedAt: new Date(),
     })
     .where(eq(tournaments.id, tournamentId));

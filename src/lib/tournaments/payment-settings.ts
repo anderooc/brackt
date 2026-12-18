@@ -92,6 +92,31 @@ export function paymentStatusLabel(status: string): string {
   }
 }
 
+/** One-line summary for the collapsed payment settings card. */
+export function paymentSettingsSummary(
+  settings: TournamentPaymentSettings
+): string {
+  if (!settings.enabled) return "Entry fees off";
+
+  const parts: string[] = [];
+  if (settings.firstTeamFeeCents != null) {
+    const first = formatFeeCents(settings.firstTeamFeeCents);
+    const additional =
+      settings.additionalTeamFeeCents ?? settings.firstTeamFeeCents;
+    if (additional !== settings.firstTeamFeeCents) {
+      parts.push(`${first} first / ${formatFeeCents(additional)} additional`);
+    } else {
+      parts.push(`${first} per team`);
+    }
+  }
+  if (settings.venmoHandle) parts.push(`Venmo ${settings.venmoHandle}`);
+  if (settings.zelleHandle) parts.push(`Zelle ${settings.zelleHandle}`);
+  if (settings.cashappHandle) parts.push(`Cash App ${settings.cashappHandle}`);
+  if (settings.requiredBeforeConfirm) parts.push("Block until paid");
+  if (parts.length === 0) return "Entry fees on";
+  return parts.join(" · ");
+}
+
 export function paymentInstructionsText(
   settings: TournamentPaymentSettings
 ): string | null {

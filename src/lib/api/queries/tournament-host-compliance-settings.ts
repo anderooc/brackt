@@ -209,6 +209,7 @@ export async function updateTournamentPaymentSettingsForHost(
       paymentZelleHandle: parsed.data.zelleHandle || null,
       paymentCashappHandle: parsed.data.cashappHandle || null,
       paymentOtherInstructions: parsed.data.otherInstructions || null,
+      paymentSettingsSavedAt: new Date(),
       updatedAt: new Date(),
     })
     .where(eq(tournaments.id, tournament.id));
@@ -256,6 +257,7 @@ export async function updateTournamentWaiverSettingsForHost(
       waiverAllowDigitalAck: parsed.data.allowDigitalAck,
       waiverThirdPartyUrl: thirdPartyUrl,
       waiverRequiredBeforeCheckIn: parsed.data.requiredBeforeCheckIn,
+      waiverSettingsSavedAt: new Date(),
       updatedAt: new Date(),
     })
     .where(eq(tournaments.id, tournament.id));
