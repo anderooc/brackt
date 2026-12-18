@@ -19,7 +19,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { schools, teams, teamMembers } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,7 +56,9 @@ export default async function TeamsPage() {
     .from(teamMembers)
     .innerJoin(teams, eq(teamMembers.teamId, teams.id))
     .leftJoin(schools, eq(teams.schoolId, schools.id))
-    .where(eq(teamMembers.userId, user.id));
+    .where(
+      and(eq(teamMembers.userId, user.id), isNull(teams.eventTournamentId))
+    );
 
   return (
     <div className="space-y-8">

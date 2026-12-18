@@ -8,6 +8,7 @@ export type LockedRegistrationTeam = {
   id: string;
   gender: (typeof teams.$inferSelect)["gender"];
   schoolId: string | null;
+  eventTournamentId: string | null;
   schoolVerificationStatus:
     | (typeof schools.$inferSelect)["verificationStatus"]
     | null;
@@ -26,6 +27,7 @@ export async function lockRegistrationEligibilityRows(
       id: teams.id,
       gender: teams.gender,
       schoolId: teams.schoolId,
+      eventTournamentId: teams.eventTournamentId,
       teamVerificationStatus: teams.verificationStatus,
     })
     .from(teams)

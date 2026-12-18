@@ -71,7 +71,7 @@ export default async function TeamDetailPage({ params }: Props) {
     .from(teams)
     .where(eq(teams.slug, slug))
     .limit(1);
-  if (!team) notFound();
+  if (!team || team.eventTournamentId != null) notFound();
 
   const id = team.id;
 

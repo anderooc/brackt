@@ -25,7 +25,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { getAddableTeamsForSchool, registerTeams } from "./actions";
+import { toast } from "sonner";
+import {
+  createEventTeamAndRegister,
+  getAddableTeamsForSchool,
+  registerTeams,
+} from "./actions";
 
 type RegisterTeam = {
   id: string;
@@ -64,6 +69,8 @@ interface Props {
   asHost?: boolean;
   hostSchool?: { id: string; name: string } | null;
   schools?: SchoolOption[];
+  /** Fallback university/program label for event-only teams. */
+  defaultUniversity?: string;
 }
 
 function teamLabel(team: { name: string; university: string }) {
@@ -183,12 +190,14 @@ function HostRegisterForm({
   schools,
   hostSchool,
   initialTeams,
+  defaultUniversity,
 }: {
   tournamentId: string;
   tournamentSlug: string;
   schools: SchoolOption[];
   hostSchool: { id: string; name: string } | null;
   initialTeams: RegisterTeam[];
+  defaultUniversity: string;
 }) {
   const router = useRouter();
   const schoolContainerRef = useRef<HTMLDivElement>(null);
@@ -196,6 +205,10 @@ function HostRegisterForm({
   const teamsContainerRef = useRef<HTMLDivElement>(null);
 
   const defaultSchoolId = hostSchool?.id ?? schools[0]?.id ?? null;
+  const initialSchool =
+    schools.find((s) => s.id === defaultSchoolId) ?? schools[0] ?? null;
+  const initialUniversity =
+    initialSchool?.university?.trim() || defaultUniversity.trim() || "";
 
   const [schoolOpen, setSchoolOpen] = useState(false);
   const [schoolFilter, setSchoolFilter] = useState("");
@@ -211,6 +224,13 @@ function HostRegisterForm({
   const [outcome, setOutcome] = useState<RegistrationOutcome | null>(null);
   const [loading, setLoading] = useState(false);
   const registrationOperationRef = useRef<RegistrationOperation | null>(null);
+
+  const [eventCreateOpen, setEventCreateOpen] = useState(false);
+  const [eventTeamName, setEventTeamName] = useState("");
+  const [eventUniversity, setEventUniversity] = useState(initialUniversity);
+  const [eventUniversityDirty, setEventUniversityDirty] = useState(false);
+  const [eventCreateError, setEventCreateError] = useState<string | null>(null);
+  const [eventCreating, setEventCreating] = useState(false);
 
   const selectedSchool = schools.find((s) => s.id === selectedSchoolId) ?? null;
 
@@ -303,6 +323,11 @@ function HostRegisterForm({
     setSchoolFilter("");
     setSchoolOpen(false);
     setTeamsOpen(false);
+    if (!eventUniversityDirty) {
+      setEventUniversity(
+        school.university.trim() || defaultUniversity.trim() || ""
+      );
+    }
   }
 
   function toggleTeam(id: string) {
@@ -312,6 +337,47 @@ function HostRegisterForm({
       else next.add(id);
       return next;
     });
+  }
+
+  async function handleCreateEventTeam() {
+    const name = eventTeamName.trim();
+    const university =
+      eventUniversity.trim() ||
+      selectedSchool?.university.trim() ||
+      defaultUniversity.trim();
+    if (!name) {
+      setEventCreateError("Enter a team name");
+      return;
+    }
+    if (!university) {
+      setEventCreateError("Enter a university or program label");
+      return;
+    }
+
+    setEventCreating(true);
+    setEventCreateError(null);
+    try {
+      const result = await createEventTeamAndRegister(tournamentId, {
+        name,
+        university,
+        operationId: crypto.randomUUID(),
+      });
+      if ("error" in result) {
+        setEventCreateError(result.error);
+        setEventCreating(false);
+        return;
+      }
+      toast.success(`Added ${result.teamName} to the tournament`);
+      setEventTeamName("");
+      setSelectedIds(new Set());
+      setEventCreating(false);
+      router.refresh();
+    } catch {
+      setEventCreateError(
+        "Could not confirm whether the event team was created. Try again."
+      );
+      setEventCreating(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -582,6 +648,70 @@ function HostRegisterForm({
           )}
       </div>
 
+      <div className="space-y-2 border-t border-border/70 pt-4">
+        <button
+          type="button"
+          className="flex w-full items-center justify-between gap-2 text-left text-sm font-medium"
+          aria-expanded={eventCreateOpen}
+          onClick={() => setEventCreateOpen((prev) => !prev)}
+        >
+          Create event team
+          <ChevronDown
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform",
+              eventCreateOpen && "rotate-180"
+            )}
+          />
+        </button>
+        {eventCreateOpen && (
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Event-only — registered for this tournament, not added to the
+              school teams directory.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="event-team-name">Team name</Label>
+              <Input
+                id="event-team-name"
+                value={eventTeamName}
+                onChange={(e) => setEventTeamName(e.target.value)}
+                placeholder="e.g. Guest A"
+                maxLength={80}
+                disabled={eventCreating}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="event-team-university">
+                University / program label
+              </Label>
+              <Input
+                id="event-team-university"
+                value={eventUniversity}
+                onChange={(e) => {
+                  setEventUniversityDirty(true);
+                  setEventUniversity(e.target.value);
+                }}
+                placeholder="University or program"
+                maxLength={120}
+                disabled={eventCreating}
+              />
+            </div>
+            {eventCreateError && (
+              <p className="text-xs text-destructive">{eventCreateError}</p>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              disabled={eventCreating || !eventTeamName.trim()}
+              onClick={() => void handleCreateEventTeam()}
+            >
+              {eventCreating ? "Creating…" : "Create and add team"}
+            </Button>
+          </div>
+        )}
+      </div>
+
       <p className="text-xs text-muted-foreground">
         Assign pools and groups later from the tournament dashboard. You can add
         teams from multiple schools before submitting.
@@ -829,6 +959,7 @@ export function RegisterForm({
   asHost = false,
   hostSchool = null,
   schools,
+  defaultUniversity = "",
 }: Props) {
   if (asHost && schools && schools.length > 0) {
     return (
@@ -838,6 +969,7 @@ export function RegisterForm({
         schools={schools}
         hostSchool={hostSchool}
         initialTeams={teams}
+        defaultUniversity={defaultUniversity}
       />
     );
   }

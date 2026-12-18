@@ -48,6 +48,7 @@ interface RegistrationTournamentSummary {
   name: string;
   gender: TeamGender;
   region: TeamRegion;
+  location: string;
 }
 
 function registrationPageHref(slug: string): string {
@@ -227,6 +228,7 @@ function RegistrationBody(props: RegistrationOpenViewProps) {
           asHost={props.isHost}
           hostSchool={props.hostSchool}
           schools={props.isHost ? props.schools : undefined}
+          defaultUniversity={tournament.location}
         />
       ) : (
         <p className="text-sm text-muted-foreground">{props.emptyMessage}</p>

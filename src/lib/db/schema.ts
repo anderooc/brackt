@@ -370,30 +370,46 @@ export const schoolJoinRequests = pgTable(
   ]
 );
 
-export const teams = pgTable("teams", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  /** URL-friendly unique identifier derived from name */
-  slug: text("slug").notNull().unique(),
-  university: text("university").notNull(),
-  /** Optional parent school. Standalone teams stay null. */
-  schoolId: uuid("school_id").references(() => schools.id, {
-    onDelete: "set null",
-  }),
-  gender: teamGenderEnum("gender").notNull(),
-  region: teamRegionEnum("region").notNull(),
-  season: text("season"),
-  /** Standalone teams require admin approval; school-linked teams use verified. */
-  verificationStatus: teamVerificationStatusEnum("verification_status")
-    .default("pending")
-    .notNull(),
-  verifiedAt: timestamp("verified_at"),
-  verifiedByUserId: uuid("verified_by_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+export const teams = pgTable(
+  "teams",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    /** URL-friendly unique identifier derived from name */
+    slug: text("slug").notNull().unique(),
+    university: text("university").notNull(),
+    /** Optional parent school. Standalone teams stay null. */
+    schoolId: uuid("school_id").references(() => schools.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * When set, this row is an event-only team for that tournament (not a club
+     * team). Hidden from /teams directory; deleted with the tournament.
+     */
+    eventTournamentId: uuid("event_tournament_id").references(
+      () => tournaments.id,
+      { onDelete: "cascade" }
+    ),
+    gender: teamGenderEnum("gender").notNull(),
+    region: teamRegionEnum("region").notNull(),
+    season: text("season"),
+    /** Standalone teams require admin approval; school-linked teams use verified. */
+    verificationStatus: teamVerificationStatusEnum("verification_status")
+      .default("pending")
+      .notNull(),
+    verifiedAt: timestamp("verified_at"),
+    verifiedByUserId: uuid("verified_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("teams_event_tournament_id_idx")
+      .on(t.eventTournamentId)
+      .where(sql`${t.eventTournamentId} IS NOT NULL`),
+  ]
+);
 
 export const teamMembers = pgTable(
   "team_members",
@@ -1370,6 +1386,10 @@ export const teamsRelations = relations(teams, ({ one, many }) => ({
     fields: [teams.schoolId],
     references: [schools.id],
   }),
+  eventTournament: one(tournaments, {
+    fields: [teams.eventTournamentId],
+    references: [tournaments.id],
+  }),
 }));
 
 export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
@@ -1388,6 +1408,7 @@ export const tournamentsRelations = relations(tournaments, ({ one, many }) => ({
   }),
   divisions: many(divisions),
   registrations: many(registrations),
+  eventTeams: many(teams),
   courts: many(courts),
   waivers: many(tournamentWaivers),
   staff: many(tournamentStaff),

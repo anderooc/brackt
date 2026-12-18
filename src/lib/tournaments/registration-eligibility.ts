@@ -24,13 +24,16 @@ import {
 } from "@/lib/teams/verification";
 import type { SchoolVerificationStatus, TeamVerificationStatus } from "@/types";
 
-/** SQL filter for captains/host team lists. */
-export const teamEligibleForTournamentRegistrationFilter = or(
-  and(
-    isNotNull(teams.schoolId),
-    eq(schools.verificationStatus, "verified")
-  ),
-  and(isNull(teams.schoolId), eq(teams.verificationStatus, "verified"))
+/** SQL filter for captains/host team lists (excludes event-only tournament teams). */
+export const teamEligibleForTournamentRegistrationFilter = and(
+  isNull(teams.eventTournamentId),
+  or(
+    and(
+      isNotNull(teams.schoolId),
+      eq(schools.verificationStatus, "verified")
+    ),
+    and(isNull(teams.schoolId), eq(teams.verificationStatus, "verified"))
+  )
 );
 
 export function isSchoolVerifiedForTournament(

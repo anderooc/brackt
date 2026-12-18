@@ -26,7 +26,7 @@ import {
   teams,
   schools,
 } from "@/lib/db/schema";
-import { eq, and, notInArray, asc } from "drizzle-orm";
+import { eq, and, notInArray, asc, isNull } from "drizzle-orm";
 import {
   isSchoolVerifiedForTournament,
   SCHOOL_NOT_VERIFIED_FOR_TOURNAMENT_ERROR,
@@ -49,6 +49,10 @@ import {
   OperationValidationError,
 } from "@/lib/tournaments/competition-operation-rules";
 import { invalidatePublicTournamentCachesByIds } from "@/lib/tournaments/public-cache-invalidation";
+import {
+  createEventTeamAndRegisterForHost,
+  isEventTeamCreateClientError,
+} from "@/lib/tournaments/event-team-create";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -203,6 +207,7 @@ async function loadAddableTeamRows(
     .where(and(
       eq(teams.schoolId, schoolId),
       eq(teams.gender, gender),
+      isNull(teams.eventTournamentId),
       unavailableIds.length > 0
         ? notInArray(teams.id, unavailableIds)
         : undefined
@@ -220,6 +225,60 @@ async function pickerSchoolError(schoolId: string): Promise<string | null> {
   return isSchoolVerifiedForTournament(school.verificationStatus)
     ? null
     : SCHOOL_NOT_VERIFIED_FOR_TOURNAMENT_ERROR;
+}
+
+/**
+ * Host-only: create an event-only team for this tournament and register it
+ * as confirmed. The team is hidden from the club /teams directory.
+ */
+export async function createEventTeamAndRegister(
+  tournamentId: string,
+  input: { name: string; university: string; operationId: string }
+): Promise<
+  | {
+      success: true;
+      teamId: string;
+      teamName: string;
+      acceptedCount: number;
+      waitlistedCount: number;
+    }
+  | { error: string }
+> {
+  const user = await requireUser();
+  if (!UUID_RE.test(tournamentId)) {
+    return { error: "Tournament ID is invalid." };
+  }
+  if (!UUID_RE.test(input.operationId)) {
+    return { error: "Could not create the event team. Try again." };
+  }
+
+  try {
+    const result = await createEventTeamAndRegisterForHost({
+      tournamentId,
+      name: input.name,
+      university: input.university,
+      operationId: input.operationId,
+      actor: user,
+    });
+    revalidatePath("/tournaments/[slug]", "page");
+    revalidatePath("/tournaments/[slug]/register", "page");
+    await invalidatePublicTournamentCachesByIds([tournamentId], {
+      listing: true,
+    });
+    return {
+      success: true as const,
+      teamId: result.teamId,
+      teamName: result.teamName,
+      acceptedCount: result.acceptedCount,
+      waitlistedCount: result.waitlistedCount,
+    };
+  } catch (error) {
+    if (isEventTeamCreateClientError(error)) {
+      return { error: error.message };
+    }
+    console.error("Event team create failed", error);
+    return { error: "Could not create the event team. Try again." };
+  }
 }
 
 /** Host-only: eligible teams for one school (matching gender, not yet registered). */

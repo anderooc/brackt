@@ -18,7 +18,7 @@
 
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { and, asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
@@ -130,7 +130,9 @@ export default async function SchoolDetailPage({ params, searchParams }: Props) 
         })
         .from(teams)
         .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id))
-        .where(eq(teams.schoolId, school.id))
+        .where(
+          and(eq(teams.schoolId, school.id), isNull(teams.eventTournamentId))
+        )
         .groupBy(teams.id)
         .orderBy(asc(teams.name)),
       db

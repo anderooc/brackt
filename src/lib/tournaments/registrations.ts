@@ -345,6 +345,7 @@ async function loadExistingPlacementTeamIds(
 }
 
 function validateRegistrationBatch(input: {
+  tournamentId: string;
   tournamentGender: (typeof tournaments.$inferSelect)["gender"];
   teamIds: string[];
   teamById: Map<string, RegistrationTeamRow>;
@@ -355,6 +356,15 @@ function validateRegistrationBatch(input: {
   for (const teamId of input.teamIds) {
     const team = input.teamById.get(teamId);
     if (!team) throw new OperationValidationError("Team not found.");
+
+    if (
+      team.eventTournamentId != null &&
+      team.eventTournamentId !== input.tournamentId
+    ) {
+      throw new OperationValidationError(
+        "Event-only teams can only register for the tournament they were created for."
+      );
+    }
 
     const block = teamRegistrationBlockReason(
       team.schoolId,
@@ -552,6 +562,7 @@ async function loadAndValidateTeams(
     teamIds
   );
   validateRegistrationBatch({
+    tournamentId: tournament.id,
     tournamentGender: tournament.gender,
     teamIds,
     teamById,
@@ -634,21 +645,26 @@ async function placeRegistrationTransaction(
     teamIds
   );
 
-  // Draft: hosts may add their own school teams while preparing the event.
+  // Draft: hosts may add their own school teams (or event-only teams for this
+  // tournament) while preparing the event.
   if (tournament.status === "draft") {
     if (!validated.isHost) {
       throw new OperationValidationError(
         "Registration is not open for this tournament. Contact the host if you need to sign up."
       );
     }
-    if (!tournament.hostSchoolId) {
-      throw new OperationValidationError(
-        "Host school teams can only be added in draft when a host school is set."
-      );
-    }
     for (const teamId of teamIds) {
       const team = validated.teamById.get(teamId);
-      if (!team || team.schoolId !== tournament.hostSchoolId) {
+      if (!team) {
+        throw new OperationValidationError("Team not found.");
+      }
+      if (team.eventTournamentId === tournament.id) continue;
+      if (!tournament.hostSchoolId) {
+        throw new OperationValidationError(
+          "Host school teams can only be added in draft when a host school is set."
+        );
+      }
+      if (team.schoolId !== tournament.hostSchoolId) {
         throw new OperationValidationError(
           "In draft, hosts can only add teams from their own school."
         );

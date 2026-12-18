@@ -24,7 +24,7 @@ import {
   teamMembers,
   schools,
 } from "@/lib/db/schema";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, asc, isNull } from "drizzle-orm";
 import {
   isSchoolVerifiedForTournament,
   teamEligibleForTournamentRegistrationFilter,
@@ -119,7 +119,8 @@ async function loadCandidateTeams(
       .where(
         and(
           eq(teams.gender, tournament.gender),
-          eq(teams.schoolId, tournament.hostSchoolId)
+          eq(teams.schoolId, tournament.hostSchoolId),
+          isNull(teams.eventTournamentId)
         )
       )
       .orderBy(asc(teams.name));

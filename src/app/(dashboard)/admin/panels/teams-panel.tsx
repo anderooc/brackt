@@ -18,7 +18,7 @@
 
 import { db } from "@/lib/db";
 import { teams, teamMembers } from "@/lib/db/schema";
-import { asc, count, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import {
   Table,
   TableBody,
@@ -38,7 +38,7 @@ export async function AdminTeamsPanel({ page }: { page: number }) {
   const [{ value: standaloneTotal }] = await db
     .select({ value: count() })
     .from(teams)
-    .where(isNull(teams.schoolId));
+    .where(and(isNull(teams.schoolId), isNull(teams.eventTournamentId)));
 
   const standalonePages = Math.max(
     1,
@@ -58,7 +58,7 @@ export async function AdminTeamsPanel({ page }: { page: number }) {
     })
     .from(teams)
     .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id))
-    .where(isNull(teams.schoolId))
+    .where(and(isNull(teams.schoolId), isNull(teams.eventTournamentId)))
     .groupBy(teams.id)
     .orderBy(
       sql`CASE ${teams.verificationStatus}

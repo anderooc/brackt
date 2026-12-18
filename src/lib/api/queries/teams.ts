@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { AppUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -54,7 +54,9 @@ export async function loadTeamListForViewer(
     .from(teamMembers)
     .innerJoin(teams, eq(teamMembers.teamId, teams.id))
     .leftJoin(schools, eq(teams.schoolId, schools.id))
-    .where(eq(teamMembers.userId, user.id))
+    .where(
+      and(eq(teamMembers.userId, user.id), isNull(teams.eventTournamentId))
+    )
     .orderBy(asc(teams.name));
 
   return {
@@ -84,7 +86,9 @@ export async function loadTeamDetailForViewer(
     .from(teams)
     .where(eq(teams.slug, slug))
     .limit(1);
-  if (!team) throw notFound("Team not found.");
+  if (!team || team.eventTournamentId != null) {
+    throw notFound("Team not found.");
+  }
 
   const [members, schoolRow, mySchoolMembership, schoolRoster] =
     await Promise.all([

@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { and, asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 import type { AppUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
@@ -127,7 +127,9 @@ export async function loadSchoolDetailForViewer(
       })
       .from(teams)
       .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id))
-      .where(eq(teams.schoolId, school.id))
+      .where(
+        and(eq(teams.schoolId, school.id), isNull(teams.eventTournamentId))
+      )
       .groupBy(teams.id)
       .orderBy(asc(teams.name)),
     db
