@@ -271,7 +271,9 @@ export function DateRail({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       className={cn(
-        "flex gap-1.5 overflow-x-auto overscroll-x-none pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        // Horizontal padding matches the edge fade so the first/last chip
+        // sits fully opaque when scrolled to either end (no clipped left edge).
+        "flex gap-1.5 overflow-x-auto overscroll-x-none px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         "touch-pan-y select-none [mask-image:linear-gradient(to_right,transparent,black_0.75rem,black_calc(100%-0.75rem),transparent)]",
         isDragging ? "cursor-grabbing" : "cursor-grab",
         className
