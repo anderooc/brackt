@@ -55,13 +55,11 @@ import {
 
 type PacketStyles = ReturnType<typeof buildPacketStyles>;
 
-/** Set for the duration of a packet document render (server / react-pdf). */
-let activePacket: { theme: PacketTheme; S: PacketStyles } | null = null;
-
-function packetTheme() {
-  if (!activePacket) throw new Error("Packet theme missing");
-  return activePacket;
-}
+/** Theme + styles for one packet render. Passed explicitly — react-pdf does not support React context. */
+type PacketRender = {
+  theme: PacketTheme;
+  S: PacketStyles;
+};
 
 function buildPacketStyles(theme: PacketTheme) {
   return StyleSheet.create({
@@ -402,13 +400,15 @@ function nextSectionIndex() {
 }
 
 function CourtMark({
+  pkt,
   size = 14,
   onDark = false,
 }: {
+  pkt: PacketRender;
   size?: number;
   onDark?: boolean;
 }) {
-  const { theme } = packetTheme();
+  const { theme } = pkt;
   const colors = {
     court: onDark ? WHITE : theme.brand === COURT ? COURT : theme.brand,
     net: NET,
@@ -430,15 +430,17 @@ function CourtMark({
 
 /** Keep a section on one page when it fits; otherwise start on the next page. */
 function Section({
+  pkt,
   title,
   children,
   keepTogether = true,
 }: {
+  pkt: PacketRender;
   title: string;
   children: ReactNode;
   keepTogether?: boolean;
 }) {
-  const { theme, S } = packetTheme();
+  const { theme, S } = pkt;
   const index = nextSectionIndex();
   return (
     <View style={S.section} wrap={!keepTogether} minPresenceAhead={48}>
@@ -454,8 +456,16 @@ function Section({
   );
 }
 
-function RuleCard({ label, value }: { label: string; value: string }) {
-  const { S } = packetTheme();
+function RuleCard({
+  pkt,
+  label,
+  value,
+}: {
+  pkt: PacketRender;
+  label: string;
+  value: string;
+}) {
+  const { S } = pkt;
   return (
     <View style={S.ruleCard}>
       <Text style={S.ruleLabel}>{label}</Text>
@@ -464,8 +474,14 @@ function RuleCard({ label, value }: { label: string; value: string }) {
   );
 }
 
-function LocationSection({ data }: { data: PacketData }) {
-  const { S } = packetTheme();
+function LocationSection({
+  pkt,
+  data,
+}: {
+  pkt: PacketRender;
+  data: PacketData;
+}) {
+  const { S } = pkt;
   return (
     <View style={S.locationBlock} wrap={false}>
       <Text style={S.locationLabel}>Venue</Text>
@@ -477,8 +493,14 @@ function LocationSection({ data }: { data: PacketData }) {
   );
 }
 
-function RegisteredTeams({ teams }: { teams: PacketData["registeredTeams"] }) {
-  const { S } = packetTheme();
+function RegisteredTeams({
+  pkt,
+  teams,
+}: {
+  pkt: PacketRender;
+  teams: PacketData["registeredTeams"];
+}) {
+  const { S } = pkt;
   const midpoint = Math.ceil(teams.length / 2);
   const columns = [teams.slice(0, midpoint), teams.slice(midpoint)];
 
@@ -503,8 +525,8 @@ function RegisteredTeams({ teams }: { teams: PacketData["registeredTeams"] }) {
   );
 }
 
-function SeedingTableHeader() {
-  const { S } = packetTheme();
+function SeedingTableHeader({ pkt }: { pkt: PacketRender }) {
+  const { S } = pkt;
   return (
     <View style={S.tableHeader}>
       <Text style={S.colSeed}>Seed</Text>
@@ -513,17 +535,23 @@ function SeedingTableHeader() {
   );
 }
 
-function PoolSeedingsSection({ data }: { data: PacketData }) {
-  const { S } = packetTheme();
+function PoolSeedingsSection({
+  pkt,
+  data,
+}: {
+  pkt: PacketRender;
+  data: PacketData;
+}) {
+  const { S } = pkt;
   if (data.poolSeedings.length === 0) return null;
 
   return (
-    <Section title="Pool seedings" keepTogether={false}>
+    <Section pkt={pkt} title="Pool seedings" keepTogether={false}>
       {data.poolSeedings.map((pool) => (
         <View key={pool.poolName} style={{ marginBottom: 10 }} wrap={false}>
           <Text style={S.subsectionTitle}>{pool.poolName}</Text>
           <View style={S.table}>
-            <SeedingTableHeader />
+            <SeedingTableHeader pkt={pkt} />
             {pool.teams.map((team, i) => (
               <View
                 key={`${pool.poolName}-${team.seed}`}
@@ -589,13 +617,15 @@ function attachGlobalRowIndices(
 }
 
 function PoolScheduleTable({
+  pkt,
   rows,
   timeZone,
 }: {
+  pkt: PacketRender;
   rows: PacketPoolScheduleRow[];
   timeZone: string;
 }) {
-  const { S } = packetTheme();
+  const { S } = pkt;
   const groups = attachGlobalRowIndices(
     groupPoolScheduleByTime(rows, timeZone)
   );
@@ -649,13 +679,15 @@ function PoolScheduleTable({
 }
 
 function BracketScheduleTable({
+  pkt,
   rows,
   timeZone,
 }: {
+  pkt: PacketRender;
   rows: PacketBracketScheduleRow[];
   timeZone: string;
 }) {
-  const { S } = packetTheme();
+  const { S } = pkt;
   return (
     <View style={S.table} wrap={false}>
       <View style={S.tableHeader}>
@@ -690,14 +722,20 @@ function BracketScheduleTable({
   );
 }
 
-function ScheduleSection({ data }: { data: PacketData }) {
-  const { S } = packetTheme();
+function ScheduleSection({
+  pkt,
+  data,
+}: {
+  pkt: PacketRender;
+  data: PacketData;
+}) {
+  const { S } = pkt;
   const hasPool = data.poolSchedule.length > 0;
   const hasBracket = data.bracketSchedule.length > 0;
 
   if (!hasPool && !hasBracket) {
     return (
-      <Section title="Match schedule">
+      <Section pkt={pkt} title="Match schedule">
         <Text style={S.emptyState}>
           Schedule will be published on brac-t.com — check the live event page
           for updates.
@@ -709,7 +747,7 @@ function ScheduleSection({ data }: { data: PacketData }) {
   const poolNames = [...new Set(data.poolSchedule.map((r) => r.poolName))];
 
   return (
-    <Section title="Match schedule" keepTogether={false}>
+    <Section pkt={pkt} title="Match schedule" keepTogether={false}>
       {hasPool ? (
         <View style={{ marginBottom: hasBracket ? 12 : 0 }}>
           <Text style={S.subsectionTitle}>Pool play</Text>
@@ -718,7 +756,11 @@ function ScheduleSection({ data }: { data: PacketData }) {
             return (
               <View key={poolName} style={{ marginBottom: 8 }} wrap={false}>
                 <Text style={S.poolLabel}>{poolName}</Text>
-                <PoolScheduleTable rows={rows} timeZone={data.timeZone} />
+                <PoolScheduleTable
+                  pkt={pkt}
+                  rows={rows}
+                  timeZone={data.timeZone}
+                />
               </View>
             );
           })}
@@ -728,6 +770,7 @@ function ScheduleSection({ data }: { data: PacketData }) {
         <View wrap={false}>
           <Text style={S.subsectionTitle}>Bracket play</Text>
           <BracketScheduleTable
+            pkt={pkt}
             rows={data.bracketSchedule}
             timeZone={data.timeZone}
           />
@@ -737,8 +780,14 @@ function ScheduleSection({ data }: { data: PacketData }) {
   );
 }
 
-function CourtsSection({ data }: { data: PacketData }) {
-  const { S } = packetTheme();
+function CourtsSection({
+  pkt,
+  data,
+}: {
+  pkt: PacketRender;
+  data: PacketData;
+}) {
+  const { S } = pkt;
   const hasDetails = data.courts.some(
     (c) => Boolean(c.location) || Boolean(c.directions)
   );
@@ -748,7 +797,7 @@ function CourtsSection({ data }: { data: PacketData }) {
   const showGroupHeadings = groups.some((g) => g.location !== null);
 
   return (
-    <Section title="Courts & directions">
+    <Section pkt={pkt} title="Courts & directions">
       <View style={{ gap: 6 }}>
         {groups.map((group) => (
           <View key={group.location ?? "__other"} style={{ gap: 3 }}>
@@ -800,8 +849,14 @@ function CourtsSection({ data }: { data: PacketData }) {
   );
 }
 
-function PacketHeader({ data }: { data: PacketData }) {
-  const { theme, S } = packetTheme();
+function PacketHeader({
+  pkt,
+  data,
+}: {
+  pkt: PacketRender;
+  data: PacketData;
+}) {
+  const { theme, S } = pkt;
   const onDark = theme.headerMode === "band";
 
   return (
@@ -809,7 +864,7 @@ function PacketHeader({ data }: { data: PacketData }) {
       <View style={S.headerEyebrowRow}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
           {theme.showCourtMarkInHeader ? (
-            <CourtMark size={14} onDark={onDark} />
+            <CourtMark pkt={pkt} size={14} onDark={onDark} />
           ) : null}
           <Text style={S.headerEyebrow}>Tournament packet</Text>
         </View>
@@ -834,13 +889,12 @@ export function TournamentPacketDocument({ data }: { data: PacketData }) {
   resetSectionCounter();
   const theme = resolvePacketTheme(data.templateId, data.accentColor);
   const S = buildPacketStyles(theme);
+  const pkt: PacketRender = { theme, S };
   const scoringLine = `Sets start ${data.poolRules.setStartingScore}–${data.poolRules.setStartingScore}, play to ${data.poolRules.setTargetScore}${
     data.poolRules.matchFormat === "two_with_tiebreak"
       ? ` (tiebreak to ${data.poolRules.tiebreakTargetScore})`
       : ""
   }`;
-
-  activePacket = { theme, S };
 
   return (
     <Document title={`${data.name} — Tournament Packet`} author="brackt">
@@ -854,7 +908,7 @@ export function TournamentPacketDocument({ data }: { data: PacketData }) {
             }
           />
 
-          <PacketHeader data={data} />
+          <PacketHeader pkt={pkt} data={data} />
 
           <View style={S.metaBand} wrap={false}>
             <View style={S.metaCol}>
@@ -868,44 +922,51 @@ export function TournamentPacketDocument({ data }: { data: PacketData }) {
           </View>
 
           <View style={S.body}>
-            <LocationSection data={data} />
-            <CourtsSection data={data} />
+            <LocationSection pkt={pkt} data={data} />
+            <CourtsSection pkt={pkt} data={data} />
 
             {data.description ? (
-              <Section title="Event overview">
+              <Section pkt={pkt} title="Event overview">
                 <Text style={S.notes}>{data.description}</Text>
               </Section>
             ) : null}
 
             {data.registeredTeams.length > 0 ? (
               <Section
+                pkt={pkt}
                 title={`Registered teams (${data.registeredTeams.length})`}
               >
-                <RegisteredTeams teams={data.registeredTeams} />
+                <RegisteredTeams pkt={pkt} teams={data.registeredTeams} />
               </Section>
             ) : null}
 
             {data.packetNotes ? (
-              <Section title="Logistics & day-of" keepTogether={false}>
+              <Section pkt={pkt} title="Logistics & day-of" keepTogether={false}>
                 <Text style={S.notes}>{data.packetNotes}</Text>
               </Section>
             ) : null}
 
             {data.paymentInstructions ? (
-              <Section title="Entry fees & payment">
+              <Section pkt={pkt} title="Entry fees & payment">
                 <Text style={S.notes}>{data.paymentInstructions}</Text>
               </Section>
             ) : null}
 
-            <Section title="Pool play rules">
+            <Section pkt={pkt} title="Pool play rules">
               <View style={S.ruleGrid}>
-                <RuleCard label="Format" value={data.playFormatLabel} />
                 <RuleCard
+                  pkt={pkt}
+                  label="Format"
+                  value={data.playFormatLabel}
+                />
+                <RuleCard
+                  pkt={pkt}
                   label="Match format"
                   value={data.poolRules.matchFormatLabel}
                 />
-                <RuleCard label="Scoring" value={scoringLine} />
+                <RuleCard pkt={pkt} label="Scoring" value={scoringLine} />
                 <RuleCard
+                  pkt={pkt}
                   label="Warmup"
                   value={data.poolRules.warmupFormatLabel}
                 />
@@ -919,14 +980,16 @@ export function TournamentPacketDocument({ data }: { data: PacketData }) {
             </Section>
 
             {data.bracketRules ? (
-              <Section title="Bracket play rules">
+              <Section pkt={pkt} title="Bracket play rules">
                 <Text style={S.paragraph}>{data.bracketRules.summary}</Text>
                 <View style={[S.ruleGrid, { marginTop: 6 }]}>
                   <RuleCard
+                    pkt={pkt}
                     label="Match format"
                     value={`${data.poolRules.matchFormatLabel} (same as pool)`}
                   />
                   <RuleCard
+                    pkt={pkt}
                     label="Warmup"
                     value={data.poolRules.warmupFormatLabel}
                   />
@@ -934,13 +997,13 @@ export function TournamentPacketDocument({ data }: { data: PacketData }) {
               </Section>
             ) : null}
 
-            <PoolSeedingsSection data={data} />
-            <ScheduleSection data={data} />
+            <PoolSeedingsSection pkt={pkt} data={data} />
+            <ScheduleSection pkt={pkt} data={data} />
           </View>
 
           <View style={S.footer} fixed>
             <View style={S.footerBrandRow}>
-              <CourtMark size={12} />
+              <CourtMark pkt={pkt} size={12} />
               <View>
                 <Text style={S.footerBrand}>brackt</Text>
                 <Text style={S.footerMeta}>
