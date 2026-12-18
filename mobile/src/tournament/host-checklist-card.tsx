@@ -80,8 +80,14 @@ export function HostChecklistCard({
     setBusy(true);
     setError(null);
     try {
-      await updateTournamentHostStatus(overview.slug, status);
+      const result = await updateTournamentHostStatus(overview.slug, status);
       haptics.success();
+      if (result.deadlineCleared) {
+        Alert.alert(
+          "Deadline cleared",
+          "Registration reopened. The past deadline was cleared so teams can register. Set a new deadline in Setup if you still want one."
+        );
+      }
       await onChanged();
     } catch (cause) {
       haptics.error();

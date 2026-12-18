@@ -635,14 +635,30 @@ export async function updateTournamentStatus(
     }
   }
 
+  const deadlineCleared =
+    status === "registration_open" &&
+    tournament.registrationDeadline != null &&
+    tournament.registrationDeadline.getTime() <= Date.now();
   await db
     .update(tournaments)
-    .set({ status, updatedAt: new Date() })
+    .set({
+      status,
+      // Reopening after the public deadline should actually open registration.
+      ...(deadlineCleared ? { registrationDeadline: null } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(tournaments.id, tournamentId));
 
+  revalidatePath("/tournaments");
+  revalidatePath("/explore");
+  revalidatePath("/dashboard");
   revalidatePath("/tournaments/[slug]", "page");
   revalidatePath("/tournaments/[slug]/brackets", "page");
-  return { success: true };
+  revalidatePath("/tournaments/[slug]/register", "page");
+  await invalidatePublicTournamentCachesByIds([tournamentId], {
+    listing: true,
+  });
+  return { success: true as const, deadlineCleared };
 }
 
 /** Updates the tournament date ("Edit date" in the header dropdown). */
@@ -682,6 +698,7 @@ export async function updateTournamentDate(
   revalidatePath("/tournaments/[slug]", "page");
   revalidatePath("/tournaments/[slug]/brackets", "page");
   revalidatePath("/tournaments/[slug]/scoring", "page");
+  revalidatePath("/tournaments/[slug]/register", "page");
 
   return { success: true as const, date: trimmed };
 }

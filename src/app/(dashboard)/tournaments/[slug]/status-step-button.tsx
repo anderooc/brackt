@@ -52,6 +52,11 @@ export function StatusStepButton({
             toast.error(result.error);
             return;
           }
+          if (result && "deadlineCleared" in result && result.deadlineCleared) {
+            toast.success(
+              "Registration reopened. The past deadline was cleared so teams can register. Set a new deadline in General if you still want one."
+            );
+          }
           router.refresh();
         });
       }}

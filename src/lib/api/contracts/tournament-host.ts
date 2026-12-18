@@ -91,6 +91,8 @@ export interface TournamentHostSetupContract {
 export interface TournamentHostOverviewResultContract {
   success: true;
   overview: TournamentHostOverviewContract;
+  /** True when reopening registration cleared a deadline that had already passed. */
+  deadlineCleared?: boolean;
 }
 
 export interface TournamentHostSetupResultContract {

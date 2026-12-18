@@ -392,9 +392,17 @@ export async function updateTournamentHostStatus(
     }
   }
 
+  const deadlineCleared =
+    status === "registration_open" &&
+    tournament.registrationDeadline != null &&
+    tournament.registrationDeadline.getTime() <= Date.now();
   const [updated] = await db
     .update(tournaments)
-    .set({ status: status as TournamentStatus, updatedAt: new Date() })
+    .set({
+      status: status as TournamentStatus,
+      ...(deadlineCleared ? { registrationDeadline: null } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(tournaments.id, tournament.id))
     .returning();
 
@@ -404,6 +412,7 @@ export async function updateTournamentHostStatus(
   return {
     success: true,
     overview: await buildOverview(updated, user),
+    deadlineCleared,
   };
 }
 

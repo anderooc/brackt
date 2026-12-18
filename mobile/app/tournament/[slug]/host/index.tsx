@@ -75,10 +75,14 @@ export default function TournamentHostScreen() {
       setActionError(null);
       setNotice(null);
       try {
-        await updateTournamentHostStatus(slug, status);
+        const result = await updateTournamentHostStatus(slug, status);
         await reload(undefined, "silent");
         haptics.success();
-        setNotice(`Status set to ${TOURNAMENT_STATUS_LABELS[status] ?? status}.`);
+        setNotice(
+          result.deadlineCleared
+            ? "Registration reopened. The past deadline was cleared so teams can register. Set a new deadline in Setup if you still want one."
+            : `Status set to ${TOURNAMENT_STATUS_LABELS[status] ?? status}.`
+        );
       } catch (cause) {
         haptics.error();
         setActionError(messageFor(cause, "Could not update status."));
