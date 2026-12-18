@@ -14,6 +14,7 @@ import {
   publicRefreshDelay,
   publicTournamentLifecycle,
   publicTournamentRefreshPolicy,
+  registrationClosedReason,
 } from "./public-refresh-policy";
 
 describe("publicTournamentRefreshPolicy", () => {
@@ -147,6 +148,34 @@ describe("registrationAvailabilityOpen", () => {
         "2027-03-01T17:00:00.000Z"
       ),
       false
+    );
+  });
+});
+
+describe("registrationClosedReason", () => {
+  it("treats a past event date as archived even when status is open", () => {
+    assert.equal(
+      registrationClosedReason({
+        date: "2026-12-17",
+        status: "registration_open",
+        deadline: "2026-12-14T23:59:00.000Z",
+        now: "2026-12-18T09:00:00.000Z",
+        today: "2026-12-18",
+      }),
+      "archived"
+    );
+  });
+
+  it("reports a passed deadline when status is still open", () => {
+    assert.equal(
+      registrationClosedReason({
+        date: "2026-12-20",
+        status: "registration_open",
+        deadline: "2026-12-14T23:59:00.000Z",
+        now: "2026-12-18T09:00:00.000Z",
+        today: "2026-12-18",
+      }),
+      "deadline"
     );
   });
 });

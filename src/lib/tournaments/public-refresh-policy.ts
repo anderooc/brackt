@@ -102,6 +102,26 @@ export function registrationAvailabilityOpen(
   );
 }
 
+export type RegistrationClosedReason = "archived" | "deadline" | "not_open";
+
+/** Why the register page is showing the closed state. */
+export function registrationClosedReason(input: {
+  date: string;
+  status: string;
+  deadline: string | null;
+  now: string;
+  today?: string;
+}): RegistrationClosedReason {
+  if (isTournamentArchived(input.date, input.today)) return "archived";
+  if (input.status !== "registration_open") return "not_open";
+  if (
+    !registrationPresentationOpen(input.status, input.deadline, input.now)
+  ) {
+    return "deadline";
+  }
+  return "not_open";
+}
+
 function registrationDeadlineRefreshInterval(
   status: string,
   deadline: string | null,

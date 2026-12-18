@@ -630,14 +630,6 @@ async function placeRegistrationTransaction(
     operationId: input.operationId,
   });
   if (replay) return replay;
-  if (
-    registrationDeadlinePassed(
-      tournament.registrationDeadline,
-      authoritativeNow
-    )
-  ) {
-    throw new OperationValidationError("The registration deadline has passed.");
-  }
   const validated = await loadAndValidateTeams(
     client,
     tournament,
@@ -674,6 +666,15 @@ async function placeRegistrationTransaction(
     throw new OperationValidationError(
       "Registration is not open for this tournament. Contact the host if you need to sign up."
     );
+  } else if (
+    !validated.isHost &&
+    registrationDeadlinePassed(
+      tournament.registrationDeadline,
+      authoritativeNow
+    )
+  ) {
+    // Hosts who reopen registration can still add teams past the public deadline.
+    throw new OperationValidationError("The registration deadline has passed.");
   }
 
   return placeValidatedTeams(client, tournament, input, teamIds, validated);

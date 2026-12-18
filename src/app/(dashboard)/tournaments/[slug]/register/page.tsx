@@ -44,7 +44,11 @@ import {
 import type { Metadata } from "next";
 import { getTournamentNameBySlug } from "@/lib/tournaments/metadata";
 import { pageMetadata, pageTitle } from "@/lib/metadata";
-import { registrationAvailabilityOpen } from "@/lib/tournaments/public-refresh-policy";
+import {
+  registrationAvailabilityOpen,
+  registrationClosedReason,
+} from "@/lib/tournaments/public-refresh-policy";
+import { isTournamentArchived } from "@/lib/tournament-status";
 import { loadApplicantWaitlistState } from "@/lib/tournaments/applicant-waitlist";
 import { waitingTeamIdsForTournament } from "@/lib/tournaments/registrations";
 import {
@@ -191,20 +195,21 @@ function registrationPresentationIsOpen(
   tournament: VisibleTournament,
   availability: ApplicantAvailability
 ): boolean {
-  return (
-    canRegisterTeams({ ...tournament, status: availability.status }) &&
-    registrationAvailabilityOpen(
-      availability.status,
-      availability,
-      new Date().toISOString()
-    )
+  if (!canRegisterTeams({ ...tournament, status: availability.status })) {
+    return false;
+  }
+  return registrationAvailabilityOpen(
+    availability.status,
+    availability,
+    new Date().toISOString()
   );
 }
 
 function closedRegistrationView(
   tournament: VisibleTournament,
   registrationState: ApplicantState,
-  availability: ApplicantAvailability
+  availability: ApplicantAvailability,
+  isHost: boolean
 ) {
   return (
     <RegistrationClosedView
@@ -214,6 +219,13 @@ function closedRegistrationView(
       tournamentId={
         availability.status === "registration_open" ? tournament.id : undefined
       }
+      reason={registrationClosedReason({
+        date: tournament.date,
+        status: availability.status,
+        deadline: availability.deadline,
+        now: new Date().toISOString(),
+      })}
+      isHost={isHost}
     />
   );
 }
@@ -236,17 +248,26 @@ export default async function RegisterPage({ params, searchParams }: Props) {
   if (!registrationAvailability) notFound();
 
   const isHost = await resolveIsTournamentOrganizer(tournament, user);
+  const archived = isTournamentArchived(tournament.date);
   const hostDraftOpen =
     isHost && canHostManageOwnSchoolTeamsInDraft(tournament);
+  // Hosts can add teams whenever status is open, even past the public deadline.
+  // Archived (past-date) events stay locked until the date is moved forward.
+  const hostOpen =
+    isHost &&
+    !archived &&
+    (registrationAvailability.status === "registration_open" || hostDraftOpen);
   const presentationOpen =
-    hostDraftOpen ||
-    registrationPresentationIsOpen(tournament, registrationAvailability);
+    hostOpen ||
+    (!archived &&
+      registrationPresentationIsOpen(tournament, registrationAvailability));
 
   if (!presentationOpen) {
     return closedRegistrationView(
       tournament,
       registrationState,
-      registrationAvailability
+      registrationAvailability,
+      isHost
     );
   }
   const form = await loadRegistrationFormState(

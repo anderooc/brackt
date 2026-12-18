@@ -263,6 +263,32 @@ interface RegistrationClosedViewProps {
   applicantRows?: ApplicantWaitlistRow[];
   withdrawAction?: string | ((teamId: string) => Promise<void>);
   tournamentId?: string;
+  reason?: "archived" | "deadline" | "not_open";
+  isHost?: boolean;
+}
+
+function closedRegistrationCopy(
+  reason: "archived" | "deadline" | "not_open",
+  isHost: boolean
+): { title: string; body: string } {
+  if (reason === "archived") {
+    return {
+      title: "Tournament archived",
+      body: isHost
+        ? "This event’s date is in the past, so teams can’t be added. Update the tournament date to continue."
+        : "This event’s date is in the past, so registration is closed.",
+    };
+  }
+  if (reason === "deadline") {
+    return {
+      title: "Registration closed",
+      body: "The registration deadline has passed.",
+    };
+  }
+  return {
+    title: "Registration closed",
+    body: "Registration is not currently open for this tournament.",
+  };
 }
 
 export function RegistrationClosedView({
@@ -271,6 +297,8 @@ export function RegistrationClosedView({
   applicantRows = [],
   withdrawAction,
   tournamentId,
+  reason = "not_open",
+  isHost = false,
 }: RegistrationClosedViewProps) {
   const resolvedWithdrawAction =
     withdrawAction ??
@@ -281,6 +309,7 @@ export function RegistrationClosedView({
           tournamentSlug
         )
       : undefined);
+  const copy = closedRegistrationCopy(reason, isHost);
   return (
     <div className="space-y-3">
       <BackLink href={`/tournaments/${tournamentSlug}`}>Back to tournament</BackLink>
@@ -291,9 +320,9 @@ export function RegistrationClosedView({
             className="pointer-events-none absolute inset-0 text-foreground/[0.05] bg-court-lines [mask-image:radial-gradient(ellipse_70%_60%_at_50%_40%,black,transparent)]"
           />
           <CardContent className="relative py-12 text-center">
-            <p className="font-heading text-base font-semibold tracking-tight">Registration closed</p>
+            <p className="font-heading text-base font-semibold tracking-tight">{copy.title}</p>
             <p className="mt-1.5 text-pretty text-sm text-muted-foreground">
-              Registration is not currently open for this tournament.
+              {copy.body}
             </p>
             <div className="mt-5 text-left"><PublicRegistrationAvailability availability={availability} /></div>
             {resolvedWithdrawAction ? (
