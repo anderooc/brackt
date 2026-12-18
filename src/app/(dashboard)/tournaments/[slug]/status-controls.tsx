@@ -137,15 +137,18 @@ export function StatusControls({
           size="default"
           className={cn(
             buttonVariants({ variant: "outline", size: "default" }),
-            "relative z-0 h-8 min-w-[12.5rem] max-w-[min(100vw-2rem,18rem)] justify-between gap-2 font-medium transition-opacity duration-200",
+            // Leave room for the chevron; truncate long labels like "Registration closed".
+            "relative z-0 h-8 min-w-[13.5rem] max-w-[min(100vw-2rem,18rem)] justify-between gap-2 pr-2.5 font-medium transition-opacity duration-200",
             blocking && "pointer-events-none opacity-60"
           )}
         >
-          <SelectValue>
-            {(v) =>
-              STATUS_OPTIONS.find((o) => o.value === v)?.label ??
-              String(v ?? "")
-            }
+          <SelectValue className="overflow-hidden">
+            {(v) => (
+              <span className="block truncate">
+                {STATUS_OPTIONS.find((o) => o.value === v)?.label ??
+                  String(v ?? "")}
+              </span>
+            )}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
