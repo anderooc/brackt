@@ -76,6 +76,9 @@ function stepAction(
     allowedTabs: ReadonlySet<TournamentTabId>;
   }
 ): StepAction | null {
+  // Archived events are read-only — no checklist CTAs or navigation.
+  if (ctx.archived) return null;
+
   const tab = (...candidates: TournamentTabId[]) => {
     const found = candidates.find((id) => ctx.allowedTabs.has(id));
     return found ? tournamentTabUrl(ctx.slug, found) : null;
@@ -83,13 +86,11 @@ function stepAction(
   const link = (href: string | null, label: string): StepAction | null =>
     href ? { kind: "link", href, label } : null;
   const status = (next: TournamentStatus, label: string): StepAction | null =>
-    ctx.archived ? null : { kind: "status", status: next, label };
+    ({ kind: "status", status: next, label });
 
   switch (step.id) {
     case "listing":
-      return ctx.archived
-        ? null
-        : { kind: "listing", label: "Edit listing details" };
+      return { kind: "listing", label: "Edit listing details" };
     case "setup":
       return link(tab("setup"), "Add pools & courts");
     case "open":
@@ -134,10 +135,13 @@ function stepDestination(
   step: HostChecklistStep,
   ctx: {
     slug: string;
+    archived: boolean;
     pendingCount: number;
     allowedTabs: ReadonlySet<TournamentTabId>;
   }
 ): StepDestination | null {
+  if (ctx.archived) return null;
+
   const tab = (...candidates: TournamentTabId[]): StepDestination | null => {
     const found = candidates.find((id) => ctx.allowedTabs.has(id));
     return found
@@ -404,9 +408,7 @@ export function TournamentOverviewHostPanel({
         <ol className="space-y-1" aria-label="Host checklist">
           {steps.map((step, index) => {
             const isNext = index === nextIndex;
-            const reachable = stepDestination(step, ctx);
-            const destination =
-              reachable?.kind === "listing" && archived ? null : reachable;
+            const destination = stepDestination(step, ctx);
             const rowClass = cn(
               "group flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm transition-colors duration-150 ease-out",
               isNext && "bg-muted/60",
