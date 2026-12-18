@@ -17,14 +17,10 @@
  */
 
 import { formatSnakeCaseLabel } from "@/lib/utils/format-label";
-import { dateISOInZone } from "@/lib/tournament-time";
-
-/**
- * Westernmost US zone. Server code has no viewer zone, so it treats "today" as
- * the date here: an event is never archived (and its scoring locked) while it
- * is still that event's calendar day anywhere in the US.
- */
-const SERVER_TODAY_TIME_ZONE = "Pacific/Honolulu";
+import {
+  DEFAULT_TOURNAMENT_TIME_ZONE,
+  dateISOInZone,
+} from "@/lib/tournament-time";
 
 /**
  * Shared helpers for tournament status display. "Archived" is a pure
@@ -35,25 +31,25 @@ const SERVER_TODAY_TIME_ZONE = "Pacific/Honolulu";
  */
 
 /**
- * Today as YYYY-MM-DD in the user's local timezone. Matches date inputs
- * and `tournaments.date` (calendar dates, not UTC midnight). On the server,
- * see `SERVER_TODAY_TIME_ZONE`.
+ * Calendar "today" for archive locks. Always Eastern Time so server HTML
+ * and the hydrated client agree (no timezone hydration mismatch).
  */
-export function todayISO(): string {
-  if (typeof window === "undefined") {
-    return dateISOInZone(SERVER_TODAY_TIME_ZONE);
-  }
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+export function archiveTodayISO(): string {
+  return dateISOInZone(DEFAULT_TOURNAMENT_TIME_ZONE);
 }
 
-/** Archived only when the tournament date is strictly before today. */
+/**
+ * Today as YYYY-MM-DD (Eastern Time) for date rails, min dates, and archive.
+ * Same zone on server and client so SSR and hydration stay aligned.
+ */
+export function todayISO(): string {
+  return archiveTodayISO();
+}
+
+/** Archived only when the tournament date is strictly before archive-today. */
 export function isTournamentArchived(
   tournamentDate: string,
-  today: string = todayISO()
+  today: string = archiveTodayISO()
 ): boolean {
   return tournamentDate < today;
 }
@@ -73,7 +69,7 @@ const STATUS_LABEL: Record<string, string> = {
 export function statusBadgeLabel(
   status: string,
   tournamentDate: string,
-  today: string = todayISO()
+  today: string = archiveTodayISO()
 ): string {
   if (isTournamentArchived(tournamentDate, today)) return "Archived";
   return STATUS_LABEL[status] ?? formatSnakeCaseLabel(status);
